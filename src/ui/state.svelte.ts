@@ -1,7 +1,8 @@
 import { fitBed, type Printer } from '../core/bed'
 import type { Settings } from '../core/pipeline'
 import { lineWidthFor } from '../core/printability'
-import { scaleOf, type Frame } from '../core/project'
+import { describePlace } from '../core/label'
+import { scaleOf, toMercator, EARTH, type Frame } from '../core/project'
 import { ROLES, type Role, type Tool } from '../core/types'
 import list from '../data/printers.json'
 
@@ -14,6 +15,9 @@ type Layer = { on: boolean; color: string; nozzle: number }
 type Saved = {
   center: [number, number]; ground: number; rotation: number; printer: string; bed: [number, number]
   colors: 'multi' | 'single'; shape: 'square' | 'bed'; mm: number | null
+  /** An empty title means: use the name of the place. */
+  label: { on: boolean; title: string; color: Role }
+  place: { name: string; at: [number, number] } | null
   layers: Record<Role, Layer>; exaggeration: number; buildingScale: number; layerHeight: number
 }
 
@@ -25,13 +29,14 @@ const defaults: Saved = {
     terrain: layer('#d9cdb4'), water: layer('#3c82c8'), green: layer('#6fa35b'),
     road: layer('#4a4a4a'), building: layer('#f2f2f2'),
   },
+  label: { on: true, title: '', color: 'road' }, place: null,
   exaggeration: 1, buildingScale: 1, layerHeight: 0.2,
 }
 
 function restore(): Saved {
   try {
     const saved = JSON.parse(decodeURIComponent(location.hash.slice(1)))
-    return { ...defaults, ...saved, layers: { ...defaults.layers, ...saved.layers } }
+    return { ...defaults, ...saved, layers: { ...defaults.layers, ...saved.layers }, label: { ...defaults.label, ...saved.label } }
   } catch {
     return defaults
   }
@@ -83,7 +88,16 @@ const origin = $derived<[number, number]>([
 ])
 const frame = $derived<Frame>({ center: app.center, rotation: app.rotation, size, groundWidth: app.ground })
 
+/** The known place name, unless the frame has moved on to somewhere else. */
+const placeName = $derived.by(() => {
+  if (!app.place) return ''
+  const [a, b] = [toMercator(app.place.at), toMercator(app.center)]
+  const meters = Math.hypot(a[0] - b[0], a[1] - b[1]) * EARTH * Math.cos((app.center[1] * Math.PI) / 180)
+  return meters < app.ground / 2 ? app.place.name : ''
+})
+
 export const plan = {
+  get placeName() { return placeName },
   get printer() { return printer },
   get tools() { return slots.tools },
   get nozzleSizes() { return nozzleSizes },
@@ -106,6 +120,11 @@ export function currentSettings(): Settings {
       green: { depth: 0.6, raise: 0 },
       road: { depth: 0.6, raise: single ? -0.4 : 0 },
     },
+    label: app.label.on ? {
+      title: app.label.title.trim() || placeName,
+      detail: describePlace(app.center, scaleOf(frame)),
+      toolId: slots.assign[app.label.color] ?? slots.assign.terrain,
+    } : null,
     layerHeight: app.layerHeight,
     base: 2,
     exaggeration: app.exaggeration,

@@ -11,8 +11,15 @@ export function checkPlace(name: keyof typeof PLACES, tallerThan: number) {
     const start = performance.now()
     const { parts, height, swaps, timings } = await buildModel(wasm, sources, settings(PLACES[name], 2000))
     const built = performance.now()
-    expect(parts.map((p) => p.role)).toEqual(ROLES)
+    expect(parts.map((p) => p.role)).toEqual([...ROLES, 'label'])
     expect(height).toBeGreaterThan(tallerThan)
+    // The cut sides are bare earth: nothing else comes near them.
+    for (const { role, mesh } of parts) {
+      if (role === 'terrain' || role === 'label') continue
+      for (let i = 0; i < mesh.positions.length; i++) {
+        if (i % 3 < 2 && (mesh.positions[i] < 1.2 || mesh.positions[i] > 178.8)) throw new Error(`${role} reaches the side`)
+      }
+    }
     const solids = parts.map(({ mesh }) =>
       new wasm.Manifold(new wasm.Mesh({ numProp: 3, vertProperties: mesh.positions, triVerts: mesh.indices })))
     for (const solid of solids) expect(solid.status()).toBe('NoError')

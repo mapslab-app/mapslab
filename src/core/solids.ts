@@ -10,7 +10,7 @@ export type Inlay = { depth: number; raise: number }
 export type SolidOptions = { inlays: Record<'water' | 'green' | 'road', Inlay>; embed: number; layerHeight: number }
 
 export function buildSolids(
-  wasm: ManifoldToplevel, arena: Arena, ground: Surface, areas: Areas, o: SolidOptions,
+  wasm: ManifoldToplevel, arena: Arena, ground: Surface, areas: Areas, label: Manifold | null, o: SolidOptions,
 ): Partial<Record<Role, Manifold>> {
   const { Manifold } = wasm
   const { positions, indices } = terrainMesh(ground)
@@ -38,6 +38,7 @@ export function buildSolids(
     solids.building = arena.keep(Manifold.union(blocks))
     cuts.push(solids.building)
   }
+  if (label) cuts.push(label)
   solids.terrain = cuts.length ? arena.keep(land.subtract(arena.keep(Manifold.union(cuts)))) : land
   return solids
 

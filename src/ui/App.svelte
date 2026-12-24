@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Result } from '../core/pipeline'
   import type { Dialect } from '../core/types'
+  import LabelPanel from './LabelPanel.svelte'
   import LayerPanel from './LayerPanel.svelte'
   import MapPicker from './MapPicker.svelte'
   import Preview from './Preview.svelte'
@@ -14,7 +15,6 @@
   let view = $state<'map' | 'model'>('map')
   let busy = $state<'' | 'build' | 'export'>('')
   let model = $state.raw<{ result: Result; settings: string; tools: typeof plan.tools; origin: [number, number] }>()
-  let place = $state('')
   let dialect = $state<Dialect>('bambu')
 
   $effect(() => {
@@ -43,16 +43,32 @@
         return
       }
       view = 'map'
-      place = hit.name || query
-      picker.show([Number(hit.lon), Number(hit.lat)])
+      const at: [number, number] = [Number(hit.lon), Number(hit.lat)]
+      app.place = { name: hit.name || query, at }
+      picker.show(at)
     } catch (error) {
       message = `Search failed: ${(error as Error).message}`
+    }
+  }
+
+  /** Names the spot under the frame, for the label. The model is still useful without it. */
+  async function nameThePlace() {
+    const at: [number, number] = [...app.center]
+    try {
+      const response = await fetch(
+        `https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=10&lat=${at[1].toFixed(4)}&lon=${at[0].toFixed(4)}`,
+      )
+      const { name } = await response.json()
+      if (name) app.place = { name, at }
+    } catch {
+      message = 'Could not look up the place name. Type one under Label if you want it on the model.'
     }
   }
 
   async function run() {
     busy = 'build'
     message = ''
+    if (app.label.on && !app.label.title.trim() && !plan.placeName) await nameThePlace()
     const settings = currentSettings()
     const origin = plan.origin
     try {
@@ -71,7 +87,7 @@
     busy = 'export'
     message = ''
     try {
-      const title = place || `Map ${app.center[1].toFixed(4)}, ${app.center[0].toFixed(4)}`
+      const title = app.label.title.trim() || plan.placeName || `Map ${app.center[1].toFixed(4)}, ${app.center[0].toFixed(4)}`
       const [lon, lat] = app.center
       const mapUrl = `https://www.openstreetmap.org/#map=15/${lat.toFixed(5)}/${lon.toFixed(5)}`
       const file = await export3mf({ title, attribution: model.result.attribution, mapUrl }, dialect, model.origin)
@@ -114,6 +130,7 @@
 
   <PrinterPanel />
   <LayerPanel />
+  <LabelPanel />
 
   <footer>
     {#if message}<p class="warn" role="alert">{message}</p>{/if}
@@ -121,6 +138,7 @@
       <p class="note">
         {model.result.height.toFixed(1)} mm tall. {model.tools.length} filament{model.tools.length > 1 ? 's' : ''}{#if model.result.swaps}, up to {model.result.swaps} changes{/if}.
       </p>
+      {#if model.result.missing}<p class="warn">The label font lacks: {model.result.missing}. Type the name in Latin letters.</p>{/if}
       {#if tooTall}<p class="warn">Taller than this printer allows ({plan.printer.height} mm).</p>{/if}
       <label class="field">Slicer
         <select bind:value={dialect}>

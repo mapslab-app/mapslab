@@ -3,8 +3,10 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import Module from 'manifold-3d'
 import { init as initWebp } from '@jsquash/webp/decode.js'
+import { parse } from 'opentype.js'
 import type { Settings } from '../src/core/pipeline'
-import type { Frame } from '../src/core/project'
+import { describePlace } from '../src/core/label'
+import { scaleOf, type Frame } from '../src/core/project'
 import { mapterhorn } from '../src/sources/mapterhorn'
 import { openFreeMap } from '../src/sources/openfreemap'
 import { getBytes, type GetBytes } from '../src/sources/source'
@@ -30,7 +32,13 @@ export const cached: GetBytes = async (url) => {
   return bytes
 }
 
+export const fonts = ['latin', 'latin-ext', 'cyrillic', 'greek', 'vietnamese'].map((subset) => {
+  const file = readFileSync(`node_modules/@fontsource/noto-sans/files/noto-sans-${subset}-700-normal.woff`)
+  return parse(new Uint8Array(file).buffer)
+})
+
 export const sources = {
+  fonts: async () => fonts,
   features: openFreeMap(undefined, cached),
   heights: mapterhorn(undefined, cached),
 }
@@ -55,6 +63,7 @@ export function settings(center: [number, number], groundWidth: number, mm = 180
     tools: colors.map((color, i) => ({ id: i + 1, nozzle: 0.4, lineWidth: 0.42, color })),
     assign: { terrain: 1, water: 2, green: 3, road: 4, building: 5 },
     inlays: { water: { depth: 0.8, raise: -0.4 }, green: { depth: 0.6, raise: 0 }, road: { depth: 0.6, raise: 0 } },
+    label: { title: 'Test', detail: describePlace(center, scaleOf(frame)), toolId: 1 },
     layerHeight: 0.2, base: 2, exaggeration: 1, buildingScale: 1, smoothing: 1,
     ...over,
   }

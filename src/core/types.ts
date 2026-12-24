@@ -7,7 +7,7 @@ export type Tool = { id: number; nozzle: number; lineWidth: number; color: strin
 export type Mesh = { positions: Float32Array; indices: Uint32Array }
 
 /** A closed solid printed with a single tool. Coordinates are print millimetres, origin at the front left. */
-export type Part = { role: Role; name: string; toolId: number; mesh: Mesh }
+export type Part = { role: Role | 'label'; name: string; toolId: number; mesh: Mesh }
 
 export type ModelInfo = { title: string; attribution: string[]; mapUrl?: string }
 export type Dialect = 'bambu' | 'prusa'

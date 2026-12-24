@@ -26,6 +26,8 @@ export type Areas = { water: CrossSection; green: CrossSection; road: CrossSecti
 
 export type LayerOptions = {
   size: [number, number]
+  /** Width of the plain earth border that keeps the cut sides one color, in mm. */
+  rim: number
   mmPerMeter: number
   /** Thinnest printable feature per role, in mm. */
   minFeature: Record<Role, number>
@@ -40,12 +42,12 @@ export function layoutAreas(wasm: ManifoldToplevel, arena: Arena, features: Feat
   const { CrossSection } = wasm
   const keep = <T extends { delete(): void }>(item: T) => arena.keep(item)
   const min = o.minFeature
-  const plate = keep(CrossSection.square(o.size))
+  const plate = keep(keep(CrossSection.square([o.size[0] - 2 * o.rim, o.size[1] - 2 * o.rim])).translate(o.rim, o.rim))
   const none = keep(new CrossSection([]))
   const area = (rings: Ring[]) => keep(new CrossSection(rings.filter((r) => r.length > 2 && touches(r, o.size))))
   const grow = (s: CrossSection, by: number) => keep(s.offset(by, 'Miter', 2))
-  /** Drops anything thinner than `width`. */
-  const open = (s: CrossSection, width: number) => grow(grow(s, -width / 2), width / 2)
+  /** Drops anything thinner than `width`. Growing back can overshoot at sharp corners, so clip to the original. */
+  const open = (s: CrossSection, width: number) => keep(grow(grow(s, -width / 2), width / 2).intersect(s))
   /** Fills gaps narrower than `width`. */
   const close = (s: CrossSection, width: number) => grow(grow(s, width / 2), -width / 2)
   const tidy = (s: CrossSection) => keep(s.simplify(0.02))

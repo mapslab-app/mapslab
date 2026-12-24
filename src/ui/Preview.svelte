@@ -64,6 +64,7 @@
     container.append(renderer.domElement)
     const controls = new OrbitControls(camera, renderer.domElement)
     const [w, h] = printer.bed
+    controls.maxPolarAngle = Math.PI / 2
     controls.target.set(w / 2, h / 2, 5)
     camera.position.set(w / 2 + w * 0.35, -h * 1.05, w * 1.15)
     let queued = 0

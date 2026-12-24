@@ -1,5 +1,7 @@
 import type { ManifoldToplevel } from 'manifold-3d'
+import type { Font } from 'opentype.js'
 import type { FeatureSource, HeightSource } from '../sources/source'
+import { labelSolid, layoutLabel, type LabelText } from './label'
 import { Arena, layoutAreas } from './layers'
 import { minFeature, swapEstimate } from './printability'
 import { mmPerMeter, type Frame } from './project'
@@ -13,6 +15,8 @@ export type Settings = {
   /** Tool id per role, or null when the layer is off. Terrain is always on. */
   assign: Record<Role, number | null>
   inlays: Record<'water' | 'green' | 'road', Inlay>
+  /** Raised lettering on the front wall. */
+  label: (LabelText & { toolId: number }) | null
   layerHeight: number
   base: number
   exaggeration: number
@@ -25,6 +29,8 @@ export type Result = {
   /** Highest point in mm. */
   height: number
   swaps: number
+  /** Label characters that could not be printed. */
+  missing: string
   attribution: string[]
   timings: Record<string, number>
 }
@@ -35,7 +41,7 @@ export const NAMES: Record<Role, string> = {
 
 export async function buildModel(
   wasm: ManifoldToplevel,
-  sources: { features: FeatureSource; heights: HeightSource },
+  sources: { features: FeatureSource; heights: HeightSource; fonts: () => Promise<Font[]> },
   s: Settings,
   signal?: AbortSignal,
 ): Promise<Result> {
@@ -51,9 +57,10 @@ export async function buildModel(
   const tool = (role: Role) => s.tools.find((t) => t.id === (s.assign[role] ?? s.assign.terrain))!
   const cell = Math.max(tool('terrain').lineWidth, Math.max(...frame.size) / 300)
   const [cols, rows] = frame.size.map((mm) => Math.round(mm / cell) + 1)
-  const [features, grid] = await Promise.all([
+  const [features, grid, fonts] = await Promise.all([
     sources.features.load(frame, signal),
     sources.heights.load(frame, cols, rows, signal),
+    s.label ? sources.fonts() : [],
   ])
   lap('download')
 
@@ -63,6 +70,7 @@ export async function buildModel(
     const perRole = <T>(f: (role: Role) => T) => Object.fromEntries(ROLES.map((r) => [r, f(r)])) as Record<Role, T>
     const areas = layoutAreas(wasm, arena, features, {
       size: frame.size,
+      rim: 3 * tool('terrain').lineWidth,
       mmPerMeter: k,
       minFeature: perRole((r) => minFeature(tool(r))),
       enabled: perRole((r) => s.assign[r] !== null),
@@ -70,15 +78,19 @@ export async function buildModel(
       buildingScale: s.buildingScale,
     })
     lap('layout')
+    const lettering = s.label && layoutLabel(fonts, s.label, frame.size[0])
+    const base = Math.ceil(Math.max(s.base, lettering?.band ?? 0) / s.layerHeight) * s.layerHeight
+    const label = lettering?.rings.length ? labelSolid(wasm, arena, lettering.rings) : null
     const ground = surface(grid, frame.size, {
-      mmPerMeter: k, exaggeration: s.exaggeration, base: s.base, smoothing: s.smoothing,
+      mmPerMeter: k, exaggeration: s.exaggeration, base, smoothing: s.smoothing,
     })
-    const solids = buildSolids(wasm, arena, ground, areas, { inlays: s.inlays, embed: 0.6, layerHeight: s.layerHeight })
+    const solids = buildSolids(wasm, arena, ground, areas, label, { inlays: s.inlays, embed: 0.6, layerHeight: s.layerHeight })
     const parts = ROLES.flatMap((role): Part[] => {
       const solid = solids[role]
       if (!solid || solid.isEmpty()) return []
       return [{ role, name: NAMES[role], toolId: tool(role).id, mesh: toMesh(solid) }]
     })
+    if (s.label && label) parts.push({ role: 'label', name: 'Label', toolId: s.label.toolId, mesh: toMesh(label) })
     lap('solids')
     const height = parts.reduce((top, { mesh }) => {
       for (let i = 2; i < mesh.positions.length; i += 3) top = Math.max(top, mesh.positions[i])
@@ -86,6 +98,7 @@ export async function buildModel(
     }, 0)
     return {
       parts, height, timings,
+      missing: lettering?.missing ?? '',
       swaps: swapEstimate(parts, s.layerHeight),
       attribution: [...sources.features.attribution, ...sources.heights.attribution],
     }

@@ -10,6 +10,7 @@ describe.runIf(process.env.SLICERS)('a real city slices with all its filaments',
   for (const [slicer, dialect] of [['prusa', 'prusa'], ['bambu', 'bambu']] as const) {
     it.skipIf(!installed(slicer)).concurrent(slicer, async () => {
       const s = settings(PLACES.innsbruck, 1000, 90)
+      s.label!.toolId = 4
       const model = await buildModel(await manifold(), sources, s)
       mkdirSync('tests/out', { recursive: true })
       const file = `tests/out/city-${dialect}.3mf`

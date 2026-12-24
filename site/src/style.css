@@ -91,7 +91,7 @@ p { max-width: 36em; text-wrap: pretty; }
 .credits ul, .credits div { display: grid; gap: 0.6rem; align-content: start; }
 
 @media (max-width: 47.99em) {
-  .links li:nth-child(even) { display: none; }
+  .links li:nth-child(-n+2) { display: none; }
   .hero .monument { padding-top: 1rem; }
   .links { gap: 1.1rem; }
   .button { padding: 0 1rem; }

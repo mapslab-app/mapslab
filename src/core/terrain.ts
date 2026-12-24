@@ -21,6 +21,20 @@ function blur(src: Float32Array, cols: number, rows: number): Float32Array {
   return across.map((_, i) => mean(across, i, Math.floor(i / cols), rows - 1, cols))
 }
 
+/** Lowest height within `radius` mm, so what lies above it is that thick sideways too, even on a cliff. */
+export function eroded(ground: Surface, radius: number): Surface {
+  const { cols, rows, size } = ground
+  const reach = Math.ceil(radius / (size[0] / (cols - 1)))
+  const pass = (from: Float32Array, step: number, index: (i: number) => number, last: number) =>
+    from.map((_, i) => {
+      let low = Infinity
+      for (let k = Math.max(-reach, -index(i)); k <= Math.min(reach, last - index(i)); k++) low = Math.min(low, from[i + k * step])
+      return low
+    })
+  const across = pass(ground.z, 1, (i) => i % cols, cols - 1)
+  return { ...ground, z: pass(across, cols, (i) => Math.floor(i / cols), rows - 1) }
+}
+
 export function heightAt({ cols, rows, size, z }: Surface, x: number, y: number): number {
   const cx = Math.min(Math.max((x / size[0]) * (cols - 1), 0), cols - 1.001)
   const cy = Math.min(Math.max((y / size[1]) * (rows - 1), 0), rows - 1.001)

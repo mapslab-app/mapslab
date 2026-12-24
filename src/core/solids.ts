@@ -1,33 +1,43 @@
 import type { CrossSection, Manifold, ManifoldToplevel } from 'manifold-3d'
 import type { Arena, Areas } from './layers'
-import { heightAt, terrainMesh, type Surface } from './terrain'
-import type { Mesh, Role } from './types'
+import { eroded, heightAt, terrainMesh, type Surface } from './terrain'
+import { SKINS, type Mesh, type Role, type Skin } from './types'
 
 /** Terrain detail below this many mm is merged away. A print layer is several times thicker. */
 const FLATNESS = 0.03
 
 export type Inlay = { depth: number; raise: number }
-export type SolidOptions = { inlays: Record<'water' | 'green' | 'road', Inlay>; embed: number; layerHeight: number }
+export type SolidOptions = {
+  inlays: Record<Skin, Inlay>
+  /** Least sideways thickness of a skin, in mm. */
+  skin: number
+  embed: number
+  layerHeight: number
+}
 
 export function buildSolids(
   wasm: ManifoldToplevel, arena: Arena, ground: Surface, areas: Areas, label: Manifold | null, o: SolidOptions,
 ): Partial<Record<Role, Manifold>> {
   const { Manifold } = wasm
-  const { positions, indices } = terrainMesh(ground)
-  const dense = arena.keep(new Manifold(new wasm.Mesh({ numProp: 3, vertProperties: positions, triVerts: indices })))
-  const land = arena.keep(dense.simplify(FLATNESS))
+  const solidUnder = (s: Surface) => {
+    const { positions, indices } = terrainMesh(s)
+    const dense = arena.keep(new Manifold(new wasm.Mesh({ numProp: 3, vertProperties: positions, triVerts: indices })))
+    return arena.keep(dense.simplify(FLATNESS))
+  }
+  const land = solidUnder(ground)
+  const core = solidUnder(eroded(ground, o.skin))
   const ceiling = land.boundingBox().max[2] + 10
-  const shifted = (dz: number) => (dz ? arena.keep(land.translate(0, 0, dz)) : land)
+  const shifted = (solid: Manifold, dz: number) => (dz ? arena.keep(solid.translate(0, 0, dz)) : solid)
 
   const solids: Partial<Record<Role, Manifold>> = {}
   const cuts: Manifold[] = []
-  for (const role of ['water', 'green', 'road'] as const) {
-    if (areas[role].isEmpty()) continue
+  for (const role of SKINS) {
+    if (areas.skins[role].isEmpty()) continue
     const { depth, raise } = o.inlays[role]
-    const column = arena.keep(areas[role].extrude(ceiling))
-    const cut = arena.keep(column.subtract(shifted(-depth)))
+    const column = arena.keep(areas.skins[role].extrude(ceiling))
+    const cut = arena.keep(column.subtract(shifted(core, -depth)))
     cut.status() // Booleans are lazy; evaluate once here because two results build on it.
-    solids[role] = arena.keep(cut.intersect(shifted(raise)))
+    solids[role] = arena.keep(cut.intersect(shifted(land, raise)))
     cuts.push(cut)
   }
 

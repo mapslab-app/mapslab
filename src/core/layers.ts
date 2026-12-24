@@ -1,6 +1,6 @@
 import type { CrossSection, ManifoldToplevel } from 'manifold-3d'
 import type { Building, Features, Ring, Road } from '../sources/source'
-import type { Role } from './types'
+import { SKINS, type Role, type Skin } from './types'
 
 /** Remembers WASM objects, which are not garbage collected, so they can be freed together. */
 export class Arena {
@@ -22,7 +22,7 @@ const ALWAYS_SHOWN = new Set(['motorway', 'trunk', 'primary', 'secondary'])
 const STREAM_WIDTH: Record<string, number> = { river: 12, canal: 10, stream: 3 }
 
 export type BuildingBand = { height: number; area: CrossSection }
-export type Areas = { water: CrossSection; green: CrossSection; road: CrossSection; buildings: BuildingBand[] }
+export type Areas = { skins: Record<Skin, CrossSection>; buildings: BuildingBand[] }
 
 export type LayerOptions = {
   size: [number, number]
@@ -37,7 +37,7 @@ export type LayerOptions = {
   buildingScale: number
 }
 
-/** Splits the ground plan into areas that never overlap: building, then road, water, green. */
+/** Splits the ground plan into areas that never overlap: buildings first, then the skins in their order. */
 export function layoutAreas(wasm: ManifoldToplevel, arena: Arena, features: Features, o: LayerOptions): Areas {
   const { CrossSection } = wasm
   const keep = <T extends { delete(): void }>(item: T) => arena.keep(item)
@@ -67,17 +67,27 @@ export function layoutAreas(wasm: ManifoldToplevel, arena: Arena, features: Feat
     return real < min.water * 0.35 ? 0 : Math.max(real, min.water)
   }
 
-  const road = o.enabled.road
-    ? open(minus(inside(area(ribbons(features.roads, roadWidth, o.size))), built), min.road / 2)
-    : none
-  const taken = keep(built.add(road))
-  const water = o.enabled.water
-    ? open(minus(inside(area([...features.water, ...ribbons(features.streams, streamWidth, o.size)])), taken), min.water)
-    : none
-  const green = o.enabled.green
-    ? open(minus(minus(inside(area(features.green)), taken), water), min.green)
-    : none
-  return { water: tidy(water), green: tidy(green), road: tidy(road), buildings }
+  const outlines: Record<Skin, () => Ring[]> = {
+    road: () => ribbons(features.roads, roadWidth, o.size),
+    water: () => [...features.water, ...ribbons(features.streams, streamWidth, o.size)],
+    ice: () => features.ice,
+    forest: () => features.forest,
+    rock: () => features.rock,
+    grass: () => features.grass,
+  }
+  const skins = {} as Record<Skin, CrossSection>
+  let taken = built
+  for (const skin of SKINS) {
+    if (!o.enabled[skin]) {
+      skins[skin] = none
+      continue
+    }
+    const free = minus(inside(area(outlines[skin]())), taken)
+    // Narrow stretches of street between houses are worth keeping.
+    skins[skin] = tidy(open(free, skin === 'road' ? min.road / 2 : min[skin]))
+    taken = keep(taken.add(skins[skin]))
+  }
+  return { skins, buildings }
 
   /** Tallest first; each band excludes the taller ones, so a tower keeps its shape inside a lower block. */
   function bands(): BuildingBand[] {

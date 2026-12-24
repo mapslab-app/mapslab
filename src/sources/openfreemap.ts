@@ -4,8 +4,11 @@ import { apply, mercatorToModel, tilesCovering, type Affine, type Frame, type Ti
 import { getBytes, type FeatureSource, type Features, type GetBytes, type Ring } from './source'
 
 const MAX_TILES = 48
-const GREEN_LANDUSE = new Set(['cemetery', 'pitch', 'zoo', 'playground', 'stadium'])
-const GREEN_LANDCOVER = new Set(['grass', 'wood', 'farmland', 'wetland'])
+const GRASS_LANDUSE = new Set(['cemetery', 'pitch', 'zoo', 'playground', 'stadium'])
+/** Everything else that is mapped, such as sand, stays terrain. */
+const LANDCOVER: Record<string, 'ice' | 'rock' | 'forest' | 'grass'> = {
+  ice: 'ice', rock: 'rock', wood: 'forest', grass: 'grass', farmland: 'grass', wetland: 'grass',
+}
 
 /** Vector tiles in the OpenMapTiles schema. */
 export function openFreeMap(tileJson = 'https://tiles.openfreemap.org/planet', get: GetBytes = getBytes): FeatureSource {
@@ -18,7 +21,9 @@ export function openFreeMap(tileJson = 'https://tiles.openfreemap.org/planet', g
 
       let z = 14
       while (z > 11 && tilesCovering(frame, z).length > MAX_TILES) z--
-      const features: Features = { water: [], streams: [], green: [], roads: [], buildings: [] }
+      const features: Features = {
+        water: [], ice: [], rock: [], forest: [], grass: [], streams: [], roads: [], buildings: [],
+      }
       await Promise.all(
         tilesCovering(frame, z).map(async (id) => {
           const url = template.replace('{z}', id.z).replace('{x}', id.x).replace('{y}', id.y)
@@ -48,8 +53,11 @@ function readTile(bytes: Uint8Array, { z, x, y }: TileId, frame: Frame, out: Fea
   for (const { p, rings } of each('waterway', 2)) {
     if (p.brunnel !== 'tunnel') for (const line of rings) out.streams.push({ line, kind: String(p.class) })
   }
-  for (const { p, rings } of each('landcover', 3)) if (GREEN_LANDCOVER.has(String(p.class))) out.green.push(...rings)
-  for (const { p, rings } of each('landuse', 3)) if (GREEN_LANDUSE.has(String(p.class))) out.green.push(...rings)
+  for (const { p, rings } of each('landcover', 3)) {
+    const cover = LANDCOVER[String(p.class)]
+    if (cover) out[cover].push(...rings)
+  }
+  for (const { p, rings } of each('landuse', 3)) if (GRASS_LANDUSE.has(String(p.class))) out.grass.push(...rings)
   for (const { p, rings } of each('transportation', 2)) {
     if (p.brunnel !== 'tunnel') for (const line of rings) out.roads.push({ line, kind: String(p.class) })
   }

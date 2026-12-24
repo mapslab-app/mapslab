@@ -1,17 +1,17 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
 import { buildModel } from '../src/core/pipeline'
-import { ROLES } from '../src/core/types'
+import type { Role } from '../src/core/types'
 import { manifold, PLACES, settings, sources } from './helpers'
 
 /** One file per place, so vitest builds them in parallel. */
-export function checkPlace(name: keyof typeof PLACES, tallerThan: number) {
+export function checkPlace(name: keyof typeof PLACES, tallerThan: number, roles: Role[], ground = 2000) {
   it(`${name}: valid solids that fill the block without overlapping`, async () => {
     const wasm = await manifold()
     const start = performance.now()
-    const { parts, height, swaps, timings } = await buildModel(wasm, sources, settings(PLACES[name], 2000))
+    const { parts, height, swaps, timings } = await buildModel(wasm, sources, settings(PLACES[name], ground))
     const built = performance.now()
-    expect(parts.map((p) => p.role)).toEqual([...ROLES, 'label'])
+    expect(parts.map((p) => p.role)).toEqual(expect.arrayContaining(['terrain', 'label', ...roles]))
     expect(height).toBeGreaterThan(tallerThan)
     // The cut sides are bare earth: nothing else comes near them.
     for (const { role, mesh } of parts) {

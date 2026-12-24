@@ -1,3 +1,3 @@
 import { checkPlace } from './place'
 
-checkPlace('innsbruck', 20)
+checkPlace('innsbruck', 20, ['water', 'forest', 'grass', 'road', 'building'])

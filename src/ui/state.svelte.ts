@@ -16,7 +16,7 @@ type Saved = {
   center: [number, number]; ground: number; rotation: number; printer: string; bed: [number, number]
   colors: 'multi' | 'single'; shape: 'square' | 'bed'; mm: number | null
   /** An empty title means: use the name of the place. */
-  label: { on: boolean; title: string; color: Role }
+  label: { on: boolean; title: string; color: string }
   place: { name: string; at: [number, number] } | null
   layers: Record<Role, Layer>; exaggeration: number; buildingScale: number; layerHeight: number
 }
@@ -26,17 +26,24 @@ const defaults: Saved = {
   center: [11.3933, 47.2682], ground: 2000, rotation: 0, printer: 'bbl/bambu-lab-p1s', bed: [220, 220],
   colors: 'multi', shape: 'square', mm: null,
   layers: {
-    terrain: layer('#d9cdb4'), water: layer('#3c82c8'), green: layer('#6fa35b'),
+    terrain: layer('#d9cdb4'), water: layer('#3c82c8'), ice: layer('#f2f2f2'), rock: layer('#8f8c88'),
+    forest: layer('#3f6b3a'), grass: layer('#8db56b'),
     road: layer('#4a4a4a'), building: layer('#f2f2f2'),
   },
-  label: { on: true, title: '', color: 'road' }, place: null,
+  label: { on: true, title: '', color: '#4a4a4a' }, place: null,
   exaggeration: 1, buildingScale: 1, layerHeight: 0.2,
+}
+
+/** Early links named a layer here instead of a color. */
+function labelFrom(saved?: Partial<Saved['label']>): Saved['label'] {
+  const label = { ...defaults.label, ...saved }
+  return label.color.startsWith('#') ? label : { ...label, color: defaults.label.color }
 }
 
 function restore(): Saved {
   try {
     const saved = JSON.parse(decodeURIComponent(location.hash.slice(1)))
-    return { ...defaults, ...saved, layers: { ...defaults.layers, ...saved.layers }, label: { ...defaults.label, ...saved.label } }
+    return { ...defaults, ...saved, layers: { ...defaults.layers, ...saved.layers }, label: labelFrom(saved.label) }
   } catch {
     return defaults
   }
@@ -61,14 +68,17 @@ const slots = $derived.by(() => {
       continue
     }
     const { color, nozzle } = app.colors === 'single' ? app.layers.terrain : chosen
-    let tool = tools.find((t) => t.color === color && t.nozzle === nozzle)
-    if (!tool) {
-      tool = { id: tools.length + 1, color, nozzle, lineWidth: lineWidthFor(nozzle) }
-      tools.push(tool)
-    }
-    assign[role] = tool.id
+    assign[role] = slotFor(color, nozzle)
   }
-  return { tools, assign }
+  const { color, nozzle } = app.layers.terrain
+  const label = app.label.on ? slotFor(app.colors === 'single' ? color : app.label.color, nozzle) : null
+  return { tools, assign, label }
+
+  function slotFor(color: string, nozzle: number): number {
+    const same = tools.find((t) => t.color === color && t.nozzle === nozzle)
+    if (same) return same.id
+    return tools.push({ id: tools.length + 1, color, nozzle, lineWidth: lineWidthFor(nozzle) })
+  }
 })
 
 const nozzleSizes = $derived([...new Set(slots.tools.map((t) => t.nozzle))])
@@ -117,13 +127,14 @@ export function currentSettings(): Settings {
     // With one filament, water and streets have to read as relief.
     inlays: {
       water: { depth: single ? 1 : 0.8, raise: single ? -0.8 : -0.4 },
-      green: { depth: 0.6, raise: 0 },
+      ice: { depth: 0.6, raise: 0 }, rock: { depth: 0.6, raise: 0 },
+      forest: { depth: 0.6, raise: 0 }, grass: { depth: 0.6, raise: 0 },
       road: { depth: 0.6, raise: single ? -0.4 : 0 },
     },
-    label: app.label.on ? {
+    label: slots.label !== null ? {
       title: app.label.title.trim() || placeName,
       detail: describePlace(app.center, scaleOf(frame)),
-      toolId: slots.assign[app.label.color] ?? slots.assign.terrain,
+      toolId: slots.label,
     } : null,
     layerHeight: app.layerHeight,
     base: 2,

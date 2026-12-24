@@ -5,7 +5,10 @@ export type Road = { line: Ring; kind: string }
 export type Building = { rings: Ring[]; height: number }
 
 /** All coordinates are model mm. Outer rings run counterclockwise, holes clockwise. */
-export type Features = { water: Ring[]; streams: Road[]; green: Ring[]; roads: Road[]; buildings: Building[] }
+export type Features = {
+  water: Ring[]; ice: Ring[]; rock: Ring[]; forest: Ring[]; grass: Ring[]
+  streams: Road[]; roads: Road[]; buildings: Building[]
+}
 
 /** Ground heights in metres on a regular grid over the model, row 0 at the front edge. */
 export type HeightGrid = { cols: number; rows: number; meters: Float32Array }

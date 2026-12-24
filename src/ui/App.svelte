@@ -14,7 +14,7 @@
   let message = $state('')
   let view = $state<'map' | 'model'>('map')
   let busy = $state<'' | 'build' | 'export'>('')
-  let model = $state.raw<{ result: Result; settings: string; tools: typeof plan.tools; origin: [number, number] }>()
+  let model = $state.raw<{ result: Result; settings: string; origin: [number, number] }>()
   let dialect = $state<Dialect>('bambu')
 
   $effect(() => {
@@ -73,7 +73,7 @@
     const origin = plan.origin
     try {
       const result = await build(settings)
-      model = { result, settings: JSON.stringify(settings), tools: settings.tools, origin }
+      model = { result, settings: JSON.stringify(settings), origin }
       view = 'model'
     } catch (error) {
       message = `Could not build the model: ${(error as Error).message}`
@@ -135,9 +135,16 @@
   <footer>
     {#if message}<p class="warn" role="alert">{message}</p>{/if}
     {#if model && !stale}
+      {const tools = $derived(model.result.tools)}
       <p class="note">
-        {model.result.height.toFixed(1)} mm tall. {model.tools.length} filament{model.tools.length > 1 ? 's' : ''}{#if model.result.swaps}, up to {model.result.swaps} changes{/if}.
+        {model.result.height.toFixed(1)} mm tall{#if model.result.swaps}, up to {model.result.swaps} filament changes{/if}.
       </p>
+      <ol class="slots" aria-label="Filament slots">
+        {#each tools as tool (tool.id)}
+          <li><i style:background={tool.color}></i>{tool.id}. {model.result.parts.filter((p) => p.toolId === tool.id).map((p) => p.name).join(', ')}</li>
+        {/each}
+      </ol>
+      {#if tools.length > 4}<p class="note">Too many filaments? Layers with the same color share one.</p>{/if}
       {#if model.result.missing}<p class="warn">The label font lacks: {model.result.missing}. Type the name in Latin letters.</p>{/if}
       {#if tooTall}<p class="warn">Taller than this printer allows ({plan.printer.height} mm).</p>{/if}
       <label class="field">Slicer
@@ -159,7 +166,7 @@
   <div class={['pane', { hidden: view !== 'map' }]}><MapPicker bind:this={picker} /></div>
   {#if model}
     <div class={['pane', { hidden: view !== 'model' }]}>
-      <Preview parts={model.result.parts} tools={model.tools} printer={plan.printer} fit={plan.fit} origin={model.origin} />
+      <Preview parts={model.result.parts} tools={model.result.tools} printer={plan.printer} fit={plan.fit} origin={model.origin} />
       <p class="credits">{model.result.attribution.join(' · ')}</p>
     </div>
   {/if}

@@ -15,11 +15,11 @@ describe.runIf(process.env.SLICERS)('a real city slices with all its filaments',
       mkdirSync('tests/out', { recursive: true })
       const file = `tests/out/city-${dialect}.3mf`
       writeFileSync(file, write3mf(model.parts, { title: 'Innsbruck', attribution: model.attribution }, dialect, [60, 60]))
-      const result = await slice(slicer, file, s.tools.map((t) => t.color))
+      const result = await slice(slicer, file, model.tools.map((t) => t.color))
       const changes = result.gcode.match(slicer === 'prusa' ? /^T\d\b/gm : /^M620 S\d+A/gm)?.length ?? 0
       const complaints = result.log.split('\n').filter((l) => /repair|manifold|open edge|empty layer|warning/i.test(l)).slice(0, 5)
       writeFileSync(`tests/out/city-${slicer}.json`, JSON.stringify({ estimate: model.swaps, changes, tools: result.toolsUsed, complaints }))
-      expect(result.toolsUsed, result.log.slice(-800)).toEqual([1, 2, 3, 4, 5])
+      expect(result.toolsUsed, result.log.slice(-800)).toEqual(model.tools.map((t) => t.id))
     }, 110_000)
   }
 })

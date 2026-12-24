@@ -7,14 +7,14 @@ import { minFeature, swapEstimate } from './printability'
 import { mmPerMeter, type Frame } from './project'
 import { buildSolids, toMesh, type Inlay } from './solids'
 import { surface } from './terrain'
-import { ROLES, type Part, type Role, type Tool } from './types'
+import { ROLES, type Part, type Role, type Skin, type Tool } from './types'
 
 export type Settings = {
   frame: Frame
   tools: Tool[]
   /** Tool id per role, or null when the layer is off. Terrain is always on. */
   assign: Record<Role, number | null>
-  inlays: Record<'water' | 'green' | 'road', Inlay>
+  inlays: Record<Skin, Inlay>
   /** Raised lettering on the front wall. */
   label: (LabelText & { toolId: number }) | null
   layerHeight: number
@@ -26,6 +26,8 @@ export type Settings = {
 
 export type Result = {
   parts: Part[]
+  /** The filaments this model really uses, numbered from 1 without gaps. */
+  tools: Tool[]
   /** Highest point in mm. */
   height: number
   swaps: number
@@ -36,7 +38,7 @@ export type Result = {
 }
 
 export const NAMES: Record<Role, string> = {
-  terrain: 'Terrain', water: 'Water', green: 'Green', road: 'Streets', building: 'Buildings',
+  terrain: 'Terrain', water: 'Water', ice: 'Ice', rock: 'Rock', forest: 'Forest', grass: 'Grass', road: 'Streets', building: 'Buildings',
 }
 
 export async function buildModel(
@@ -84,13 +86,17 @@ export async function buildModel(
     const ground = surface(grid, frame.size, {
       mmPerMeter: k, exaggeration: s.exaggeration, base, smoothing: s.smoothing,
     })
-    const solids = buildSolids(wasm, arena, ground, areas, label, { inlays: s.inlays, embed: 0.6, layerHeight: s.layerHeight })
+    const solids = buildSolids(wasm, arena, ground, areas, label, {
+      inlays: s.inlays, skin: 2 * tool('terrain').lineWidth, embed: 0.6, layerHeight: s.layerHeight,
+    })
     const parts = ROLES.flatMap((role): Part[] => {
       const solid = solids[role]
       if (!solid || solid.isEmpty()) return []
       return [{ role, name: NAMES[role], toolId: tool(role).id, mesh: toMesh(solid) }]
     })
     if (s.label && label) parts.push({ role: 'label', name: 'Label', toolId: s.label.toolId, mesh: toMesh(label) })
+    const tools = s.tools.filter((t) => parts.some((p) => p.toolId === t.id))
+    for (const part of parts) part.toolId = tools.findIndex((t) => t.id === part.toolId) + 1
     lap('solids')
     const height = parts.reduce((top, { mesh }) => {
       for (let i = 2; i < mesh.positions.length; i += 3) top = Math.max(top, mesh.positions[i])
@@ -98,6 +104,7 @@ export async function buildModel(
     }, 0)
     return {
       parts, height, timings,
+      tools: tools.map((t, i) => ({ ...t, id: i + 1 })),
       missing: lettering?.missing ?? '',
       swaps: swapEstimate(parts, s.layerHeight),
       attribution: [...sources.features.attribution, ...sources.heights.attribution],

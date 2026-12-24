@@ -23,8 +23,9 @@ export function mapterhorn(
       const groundPerCell = frame.groundWidth / (cols - 1)
       const metersPerPixel = (z: number) =>
         (EARTH * Math.cos((frame.center[1] * Math.PI) / 180)) / (TILE * 2 ** z)
-      let z = GLOBAL_ZOOM
-      while (z < MAX_ZOOM && metersPerPixel(z) > groundPerCell && tilesCovering(frame, z + 1).length <= MAX_TILES) z++
+      // A little finer than the print, so no ridge is lost. Wide areas need less than the global zoom.
+      let z = 5
+      while (z < MAX_ZOOM && metersPerPixel(z) > groundPerCell / 1.5 && tilesCovering(frame, z + 1).length <= MAX_TILES) z++
 
       // Detailed tiles exist only where a national survey does. Step down as a whole to avoid seams.
       let tiles = new Map<string, Uint8ClampedArray | Uint8Array>()

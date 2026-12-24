@@ -3,9 +3,8 @@ import type { CrossSection, Manifold, ManifoldToplevel } from 'manifold-3d'
 import type { Ring } from '../sources/source'
 import type { Arena } from './layers'
 
-/** How far letters stand out from the wall and how deep they are anchored in it, in mm. */
-const RAISE = 0.6
-const ANCHOR = 0.4
+/** Thickness of the letter color behind the wall or the engraved floor, in mm. */
+const BACKING = 0.8
 
 const TITLE = 4.6
 const DETAIL = 2.9
@@ -98,12 +97,25 @@ function outlines(commands: Commands): Ring[] {
   return rings.filter((r) => r.length > 2)
 }
 
-/** Stands the outlines up against the front wall (y = 0), facing the viewer. */
-export function labelSolid(wasm: ManifoldToplevel, arena: Arena, rings: Ring[]): Manifold {
+export type Lettering = {
+  solid: Manifold
+  /** What to remove from the wall: the letters themselves and, when engraved, the space in front of them. */
+  cut: Manifold
+}
+
+/**
+ * Stands the outlines up in the front wall (y = 0), facing the viewer.
+ * `raise` is how far the letters stand out in mm; negative values engrave them.
+ */
+export function labelSolid(wasm: ManifoldToplevel, arena: Arena, rings: Ring[], raise: number): Lettering {
   const flat: CrossSection = arena.keep(wasm.CrossSection.nonZero(rings))
-  const lying = arena.keep(flat.extrude(RAISE + ANCHOR))
-  const standing = arena.keep(lying.rotate(90, 0, 0))
-  return arena.keep(standing.translate(0, ANCHOR, 0))
+  const slab = (front: number, back: number) => {
+    const standing = arena.keep(arena.keep(flat.extrude(back - front)).rotate(90, 0, 0))
+    return arena.keep(standing.translate(0, back, 0))
+  }
+  const back = Math.max(0, -raise) + BACKING
+  // The cut starts in front of the wall, so no film of zero thickness is left on it.
+  return { solid: slab(-raise, back), cut: slab(-2, back) }
 }
 
 /** For example: 47.2682° N  11.3933° E   1:9,615 */

@@ -18,7 +18,8 @@ export class Arena {
 const ROAD_WIDTH: Record<string, number> = {
   motorway: 24, trunk: 18, primary: 14, secondary: 11, tertiary: 9, minor: 7, busway: 6, service: 4, track: 3, rail: 5,
 }
-const ALWAYS_SHOWN = new Set(['motorway', 'trunk', 'primary', 'secondary'])
+/** How many times wider than real a road may be drawn before it is left out. Major roads get more leeway. */
+const MAX_WIDENING: Record<string, number> = { motorway: 40, trunk: 20, primary: 10, secondary: 6 }
 const STREAM_WIDTH: Record<string, number> = { river: 12, canal: 10, stream: 3 }
 
 export type BuildingBand = { height: number; area: CrossSection }
@@ -59,7 +60,7 @@ export function layoutAreas(wasm: ManifoldToplevel, arena: Arena, features: Feat
 
   const roadWidth = ({ kind }: Road) => {
     const real = (ROAD_WIDTH[kind] ?? 0) * o.mmPerMeter
-    if (!real || (real < min.road * 0.35 && !ALWAYS_SHOWN.has(kind))) return 0
+    if (!real || min.road / real > (MAX_WIDENING[kind] ?? 3)) return 0
     return Math.max(real, min.road)
   }
   const streamWidth = ({ kind }: Road) => {

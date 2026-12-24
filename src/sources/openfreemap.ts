@@ -1,9 +1,8 @@
 import { VectorTile, type VectorTileFeature } from '@mapbox/vector-tile'
 import { PbfReader } from 'pbf'
-import { apply, mercatorToModel, tilesCovering, type Affine, type Frame, type TileId } from '../core/project'
+import { apply, featureZoom, mercatorToModel, tilesCovering, type Affine, type Frame, type TileId } from '../core/project'
 import { getBytes, type FeatureSource, type Features, type GetBytes, type Ring } from './source'
 
-const MAX_TILES = 48
 const GRASS_LANDUSE = new Set(['cemetery', 'pitch', 'zoo', 'playground', 'stadium'])
 /** Everything else that is mapped, such as sand, stays terrain. */
 const LANDCOVER: Record<string, 'ice' | 'rock' | 'forest' | 'grass'> = {
@@ -19,8 +18,7 @@ export function openFreeMap(tileJson = 'https://tiles.openfreemap.org/planet', g
       if (!index) throw new Error('The map data index is missing')
       const { tiles: [template] } = JSON.parse(new TextDecoder().decode(index))
 
-      let z = 14
-      while (z > 11 && tilesCovering(frame, z).length > MAX_TILES) z--
+      const z = featureZoom(frame)
       const features: Features = {
         water: [], ice: [], rock: [], forest: [], grass: [], streams: [], roads: [], buildings: [],
       }

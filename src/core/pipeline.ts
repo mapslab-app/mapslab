@@ -15,8 +15,8 @@ export type Settings = {
   /** Tool id per role, or null when the layer is off. Terrain is always on. */
   assign: Record<Role, number | null>
   inlays: Record<Skin, Inlay>
-  /** Raised lettering on the front wall. */
-  label: (LabelText & { toolId: number }) | null
+  /** Lettering on the front wall, raised (above 0) or engraved (below 0) by `raise` mm. */
+  label: (LabelText & { toolId: number; raise: number }) | null
   layerHeight: number
   base: number
   exaggeration: number
@@ -82,7 +82,7 @@ export async function buildModel(
     lap('layout')
     const lettering = s.label && layoutLabel(fonts, s.label, frame.size[0])
     const base = Math.ceil(Math.max(s.base, lettering?.band ?? 0) / s.layerHeight) * s.layerHeight
-    const label = lettering?.rings.length ? labelSolid(wasm, arena, lettering.rings) : null
+    const label = s.label && lettering?.rings.length ? labelSolid(wasm, arena, lettering.rings, s.label.raise) : null
     const ground = surface(grid, frame.size, {
       mmPerMeter: k, exaggeration: s.exaggeration, base, smoothing: s.smoothing,
     })
@@ -94,7 +94,7 @@ export async function buildModel(
       if (!solid || solid.isEmpty()) return []
       return [{ role, name: NAMES[role], toolId: tool(role).id, mesh: toMesh(solid) }]
     })
-    if (s.label && label) parts.push({ role: 'label', name: 'Label', toolId: s.label.toolId, mesh: toMesh(label) })
+    if (s.label && label) parts.push({ role: 'label', name: 'Label', toolId: s.label.toolId, mesh: toMesh(label.solid) })
     const tools = s.tools.filter((t) => parts.some((p) => p.toolId === t.id))
     for (const part of parts) part.toolId = tools.findIndex((t) => t.id === part.toolId) + 1
     lap('solids')

@@ -1,5 +1,11 @@
 <script lang="ts">
   import { app, plan } from './state.svelte'
+
+  const relief = $derived.by(() => {
+    const { raise } = app.label
+    if (raise === 0) return 'flush'
+    return `${Math.abs(raise).toFixed(1)} mm ${raise > 0 ? 'raised' : 'engraved'}`
+  })
 </script>
 
 <section>
@@ -8,6 +14,13 @@
   {#if app.label.on}
     <input type="text" aria-label="Name on the label" maxlength="60"
       placeholder={plan.placeName || 'Name of the place'} bind:value={app.label.title} />
+    <label class="slider">
+      <span>Letter relief <output>{relief}</output></span>
+      <input type="range" min="-1" max="1" step="0.1" bind:value={app.label.raise} />
+    </label>
+    {#if plan.labelHidden}
+      <p class="warn">Flush letters in the terrain color are invisible. Raise or engrave them, or pick another color.</p>
+    {/if}
     {#if app.colors === 'multi'}
       <label class="field">Letter color <input type="color" bind:value={app.label.color} /></label>
     {/if}

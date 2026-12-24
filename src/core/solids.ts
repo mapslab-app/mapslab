@@ -1,4 +1,5 @@
 import type { CrossSection, Manifold, ManifoldToplevel } from 'manifold-3d'
+import type { Lettering } from './label'
 import type { Arena, Areas } from './layers'
 import { eroded, heightAt, terrainMesh, type Surface } from './terrain'
 import { SKINS, type Mesh, type Role, type Skin } from './types'
@@ -16,7 +17,7 @@ export type SolidOptions = {
 }
 
 export function buildSolids(
-  wasm: ManifoldToplevel, arena: Arena, ground: Surface, areas: Areas, label: Manifold | null, o: SolidOptions,
+  wasm: ManifoldToplevel, arena: Arena, ground: Surface, areas: Areas, label: Lettering | null, o: SolidOptions,
 ): Partial<Record<Role, Manifold>> {
   const { Manifold } = wasm
   const solidUnder = (s: Surface) => {
@@ -48,7 +49,7 @@ export function buildSolids(
     solids.building = arena.keep(Manifold.union(blocks))
     cuts.push(solids.building)
   }
-  if (label) cuts.push(label)
+  if (label) cuts.push(label.cut)
   solids.terrain = cuts.length ? arena.keep(land.subtract(arena.keep(Manifold.union(cuts)))) : land
   return solids
 

@@ -2,7 +2,7 @@ import { fitBed, type Printer } from '../core/bed'
 import type { Settings } from '../core/pipeline'
 import { lineWidthFor } from '../core/printability'
 import { describePlace } from '../core/label'
-import { scaleOf, toMercator, EARTH, type Frame } from '../core/project'
+import { hasBuildings, scaleOf, toMercator, EARTH, type Frame } from '../core/project'
 import { ROLES, type Role, type Tool } from '../core/types'
 import list from '../data/printers.json'
 
@@ -16,8 +16,12 @@ type Saved = {
   center: [number, number]; ground: number; rotation: number; printer: string; bed: [number, number]
   colors: 'multi' | 'single'; shape: 'square' | 'bed'; mm: number | null
   /** An empty title means: use the name of the place. */
-  label: { on: boolean; title: string; color: string }
-  place: { name: string; at: [number, number] } | null
+  label: { on: boolean; title: string; color: string; raise: number }
+  place: {
+    name: string; at: [number, number]
+    /** Set for looked-up names: 10 is a town, 5 a state. Searched names have none and stay. */
+    level?: number
+  } | null
   layers: Record<Role, Layer>; exaggeration: number; buildingScale: number; layerHeight: number
 }
 
@@ -30,7 +34,7 @@ const defaults: Saved = {
     forest: layer('#3f6b3a'), grass: layer('#8db56b'),
     road: layer('#4a4a4a'), building: layer('#f2f2f2'),
   },
-  label: { on: true, title: '', color: '#4a4a4a' }, place: null,
+  label: { on: true, title: '', color: '#4a4a4a', raise: 0.6 }, place: null,
   exaggeration: 1, buildingScale: 1, layerHeight: 0.2,
 }
 
@@ -98,15 +102,22 @@ const origin = $derived<[number, number]>([
 ])
 const frame = $derived<Frame>({ center: app.center, rotation: app.rotation, size, groundWidth: app.ground })
 
+/** Wide areas are named after their region. */
+const nameLevel = $derived(app.ground <= 40_000 ? 10 : 5)
+
 /** The known place name, unless the frame has moved on to somewhere else. */
 const placeName = $derived.by(() => {
-  if (!app.place) return ''
+  if (!app.place || (app.place.level && app.place.level !== nameLevel)) return ''
   const [a, b] = [toMercator(app.place.at), toMercator(app.center)]
   const meters = Math.hypot(a[0] - b[0], a[1] - b[1]) * EARTH * Math.cos((app.center[1] * Math.PI) / 180)
   return meters < app.ground / 2 ? app.place.name : ''
 })
 
 export const plan = {
+  /** Flush letters in the color of the wall cannot be seen. */
+  get labelHidden() { return app.label.on && app.label.raise === 0 && slots.label === slots.assign.terrain },
+  get nameLevel() { return nameLevel },
+  get hasBuildings() { return hasBuildings(frame) },
   get placeName() { return placeName },
   get printer() { return printer },
   get tools() { return slots.tools },
@@ -135,6 +146,7 @@ export function currentSettings(): Settings {
       title: app.label.title.trim() || placeName,
       detail: describePlace(app.center, scaleOf(frame)),
       toolId: slots.label,
+      raise: app.label.raise,
     } : null,
     layerHeight: app.layerHeight,
     base: 2,

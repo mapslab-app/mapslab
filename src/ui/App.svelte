@@ -15,11 +15,12 @@
   let view = $state<'map' | 'model'>('map')
   let busy = $state<'' | 'build' | 'export'>('')
   let model = $state.raw<{ result: Result; settings: string; origin: [number, number] }>()
-  let dialect = $state<Dialect>('bambu')
 
-  $effect(() => {
-    dialect = plan.printer.vendor === 'Prusa' ? 'prusa' : 'bambu'
-  })
+  // PrusaSlicer reads part colors from a different place than Bambu Studio and Orca, so one file cannot serve both.
+  const usual = $derived<Dialect>(plan.printer.vendor === 'Prusa' ? 'prusa' : 'bambu')
+  const SLICERS: Record<Dialect, string> = { bambu: 'Bambu Studio or Orca', prusa: 'PrusaSlicer' }
+  const other = $derived<Dialect>(usual === 'prusa' ? 'bambu' : 'prusa')
+
   $effect(() => {
     JSON.stringify(app)
     const timer = setTimeout(saveToUrl, 300)
@@ -28,6 +29,15 @@
 
   const stale = $derived(model !== undefined && model.settings !== JSON.stringify(currentSettings()))
   const tooTall = $derived(model !== undefined && model.result.height > plan.printer.height)
+
+  /** Even slider steps feel right when each one changes the width by the same percentage. */
+  const [NEAREST, WIDEST] = [300, 100_000]
+  const toSlider = (ground: number) => Math.log(ground / NEAREST) / Math.log(WIDEST / NEAREST)
+  function fromSlider(t: number) {
+    const ground = NEAREST * (WIDEST / NEAREST) ** t
+    const step = ground < 10_000 ? 100 : 500
+    return Math.round(ground / step) * step
+  }
 
   async function search(event: SubmitEvent) {
     event.preventDefault()
@@ -54,12 +64,13 @@
   /** Names the spot under the frame, for the label. The model is still useful without it. */
   async function nameThePlace() {
     const at: [number, number] = [...app.center]
+    const level = plan.nameLevel
     try {
       const response = await fetch(
-        `https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=10&lat=${at[1].toFixed(4)}&lon=${at[0].toFixed(4)}`,
+        `https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=${level}&lat=${at[1].toFixed(4)}&lon=${at[0].toFixed(4)}`,
       )
       const { name } = await response.json()
-      if (name) app.place = { name, at }
+      if (name) app.place = { name, at, level }
     } catch {
       message = 'Could not look up the place name. Type one under Label if you want it on the model.'
     }
@@ -82,7 +93,7 @@
     }
   }
 
-  async function download() {
+  async function download(dialect: Dialect) {
     if (!model) return
     busy = 'export'
     message = ''
@@ -118,13 +129,15 @@
     <h2>Area</h2>
     <label class="slider">
       <span>Ground width <output>{(app.ground / 1000).toFixed(1)} km</output></span>
-      <input type="range" min="300" max="10000" step="100" bind:value={app.ground} />
+      <input type="range" min="0" max="1" step="0.005" value={toSlider(app.ground)}
+        oninput={(e) => (app.ground = fromSlider(e.currentTarget.valueAsNumber))} />
     </label>
     <label class="slider">
       <span>Rotation <output>{app.rotation}°</output></span>
       <input type="range" min="-45" max="45" bind:value={app.rotation} />
     </label>
     <p class="note">Scale 1:{plan.scale.toLocaleString('en')}. Drag the frame on the map to move it.</p>
+    {#if !plan.hasBuildings}<p class="note">The map has no buildings at this range, only landscape and main roads.</p>{/if}
     <button class="quiet" onclick={() => { view = 'map'; picker.centerHere() }}>Bring frame to map center</button>
   </section>
 
@@ -147,13 +160,8 @@
       {#if tools.length > 4}<p class="note">Too many filaments? Layers with the same color share one.</p>{/if}
       {#if model.result.missing}<p class="warn">The label font lacks: {model.result.missing}. Type the name in Latin letters.</p>{/if}
       {#if tooTall}<p class="warn">Taller than this printer allows ({plan.printer.height} mm).</p>{/if}
-      <label class="field">Slicer
-        <select bind:value={dialect}>
-          <option value="bambu">Bambu Studio / Orca</option>
-          <option value="prusa">PrusaSlicer</option>
-        </select>
-      </label>
-      <button class="main" disabled={!!busy} onclick={download}>{busy === 'export' ? 'Writing file…' : 'Download 3MF'}</button>
+      <button class="main" disabled={!!busy} onclick={() => download(usual)}>{busy === 'export' ? 'Writing file…' : 'Download 3MF'}</button>
+      <button class="link" disabled={!!busy} onclick={() => download(other)}>Using {SLICERS[other]}? Download this version</button>
     {:else}
       <button class="main" disabled={!!busy} onclick={run}>
         {busy === 'build' ? 'Building model…' : stale ? 'Rebuild model' : 'Build model'}

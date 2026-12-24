@@ -16,7 +16,7 @@ npm run dev
 3. Pick a color for each layer, or switch to one color and get relief instead.
 4. Build the model, then download the 3MF and open it in your slicer.
 
-The front wall carries the place name, coordinates and scale in raised letters. You can change the name and the letter color, or turn it off.
+The front wall carries the place name, coordinates and scale in letters you can raise, engrave or set flush. You can change the name and the letter color, or turn it off.
 
 Each layer is its own part. Layers with the same color share a filament slot, and the app lists the slots before you download. Filament colors are not stored in the file, so set them in the slicer. If the prime tower touches the model there, drag the tower into the free corner.
 

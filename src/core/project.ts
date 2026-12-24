@@ -66,3 +66,17 @@ export function tilesCovering(f: Frame, z: number): TileId[] {
   }
   return tiles
 }
+
+const MAX_TILES = 48
+/** The first zoom with buildings, so it is worth more tiles than usual. */
+const BUILDING_ZOOM = 13
+const MAX_TILES_WITH_BUILDINGS = 90
+
+/** The most detailed map zoom that covers the frame with a reasonable download. */
+export function featureZoom(f: Frame): number {
+  let z = 14
+  while (z > 6 && tilesCovering(f, z).length > (z === BUILDING_ZOOM ? MAX_TILES_WITH_BUILDINGS : MAX_TILES)) z--
+  return z
+}
+
+export const hasBuildings = (f: Frame) => featureZoom(f) >= BUILDING_ZOOM

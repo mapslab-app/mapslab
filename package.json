@@ -1,0 +1,38 @@
+{
+  "name": "open3dmap",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "Unlicense",
+  "scripts": {
+    "dev": "vite",
+    "build": "node scripts/notices.ts && vite build",
+    "check": "svelte-check --tsconfig ./tsconfig.json",
+    "test": "vitest run",
+    "test:e2e": "node tests/e2e/flow.ts",
+    "test:slicers": "SLICERS=1 vitest run slicer"
+  },
+  "dependencies": {
+    "@mapbox/vector-tile": "^3.0.0",
+    "fflate": "^0.8.4",
+    "manifold-3d": "^4.0.0",
+    "maplibre-gl": "^6.23.1",
+    "pbf": "^5.2.1",
+    "svelte": "^5.63.0",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@sveltejs/ts-content-mapper": "^0.2.2",
+    "@sveltejs/vite-plugin-svelte": "^7.4.0",
+    "@types/geojson": "^7946.0.16",
+    "@types/mapbox__vector-tile": "^1.3.4",
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
+    "playwright-core": "^1.66.1",
+    "sharp": "^0.35.6",
+    "svelte-check": "^4.8.2",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

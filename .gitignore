@@ -1,0 +1,8 @@
+node_modules
+dist
+.DS_Store
+tests/out
+tests/fixtures/tiles
+public/THIRD_PARTY_NOTICES.txt
+/result.json
+*.3mf

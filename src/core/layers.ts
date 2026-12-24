@@ -1,0 +1,131 @@
+import type { CrossSection, ManifoldToplevel } from 'manifold-3d'
+import type { Building, Features, Ring, Road } from '../sources/source'
+import type { Role } from './types'
+
+/** Remembers WASM objects, which are not garbage collected, so they can be freed together. */
+export class Arena {
+  #items: { delete(): void }[] = []
+  keep<T extends { delete(): void }>(item: T): T {
+    this.#items.push(item)
+    return item
+  }
+  free() {
+    for (const item of this.#items.splice(0)) item.delete()
+  }
+}
+
+/** Typical carriageway widths in metres. */
+const ROAD_WIDTH: Record<string, number> = {
+  motorway: 24, trunk: 18, primary: 14, secondary: 11, tertiary: 9, minor: 7, busway: 6, service: 4, track: 3, rail: 5,
+}
+const ALWAYS_SHOWN = new Set(['motorway', 'trunk', 'primary', 'secondary'])
+const STREAM_WIDTH: Record<string, number> = { river: 12, canal: 10, stream: 3 }
+
+export type BuildingBand = { height: number; area: CrossSection }
+export type Areas = { water: CrossSection; green: CrossSection; road: CrossSection; buildings: BuildingBand[] }
+
+export type LayerOptions = {
+  size: [number, number]
+  mmPerMeter: number
+  /** Thinnest printable feature per role, in mm. */
+  minFeature: Record<Role, number>
+  enabled: Record<Role, boolean>
+  /** Building heights are rounded to this step, in mm. */
+  heightStep: number
+  buildingScale: number
+}
+
+/** Splits the ground plan into areas that never overlap: building, then road, water, green. */
+export function layoutAreas(wasm: ManifoldToplevel, arena: Arena, features: Features, o: LayerOptions): Areas {
+  const { CrossSection } = wasm
+  const keep = <T extends { delete(): void }>(item: T) => arena.keep(item)
+  const min = o.minFeature
+  const plate = keep(CrossSection.square(o.size))
+  const none = keep(new CrossSection([]))
+  const area = (rings: Ring[]) => keep(new CrossSection(rings.filter((r) => r.length > 2 && touches(r, o.size))))
+  const grow = (s: CrossSection, by: number) => keep(s.offset(by, 'Miter', 2))
+  /** Drops anything thinner than `width`. */
+  const open = (s: CrossSection, width: number) => grow(grow(s, -width / 2), width / 2)
+  /** Fills gaps narrower than `width`. */
+  const close = (s: CrossSection, width: number) => grow(grow(s, width / 2), -width / 2)
+  const tidy = (s: CrossSection) => keep(s.simplify(0.02))
+  const minus = (a: CrossSection, b: CrossSection) => keep(a.subtract(b))
+  const inside = (s: CrossSection) => keep(s.intersect(plate))
+
+  const buildings = o.enabled.building ? bands() : []
+  const built = buildings.length ? keep(CrossSection.union(buildings.map((b) => b.area))) : none
+
+  const roadWidth = ({ kind }: Road) => {
+    const real = (ROAD_WIDTH[kind] ?? 0) * o.mmPerMeter
+    if (!real || (real < min.road * 0.35 && !ALWAYS_SHOWN.has(kind))) return 0
+    return Math.max(real, min.road)
+  }
+  const streamWidth = ({ kind }: Road) => {
+    const real = (STREAM_WIDTH[kind] ?? 0) * o.mmPerMeter
+    return real < min.water * 0.35 ? 0 : Math.max(real, min.water)
+  }
+
+  const road = o.enabled.road
+    ? open(minus(inside(area(ribbons(features.roads, roadWidth, o.size))), built), min.road / 2)
+    : none
+  const taken = keep(built.add(road))
+  const water = o.enabled.water
+    ? open(minus(inside(area([...features.water, ...ribbons(features.streams, streamWidth, o.size)])), taken), min.water)
+    : none
+  const green = o.enabled.green
+    ? open(minus(minus(inside(area(features.green)), taken), water), min.green)
+    : none
+  return { water: tidy(water), green: tidy(green), road: tidy(road), buildings }
+
+  /** Tallest first; each band excludes the taller ones, so a tower keeps its shape inside a lower block. */
+  function bands(): BuildingBand[] {
+    const byHeight = Map.groupBy(features.buildings, (b: Building) =>
+      Math.max(1, Math.round((b.height * o.mmPerMeter * o.buildingScale) / o.heightStep)),
+    )
+    let taller = none
+    const result: BuildingBand[] = []
+    for (const [steps, group] of [...byHeight].sort((a, b) => b[0] - a[0])) {
+      const footprint = area(group.flatMap((b) => b.rings))
+      const cleaned = open(close(footprint, min.building / 2), min.building)
+      const visible = tidy(open(minus(inside(cleaned), taller), min.building / 2))
+      if (visible.isEmpty()) continue
+      result.push({ height: steps * o.heightStep, area: visible })
+      taller = keep(taller.add(visible))
+    }
+    return result
+  }
+}
+
+function touches(ring: Ring, [w, h]: [number, number]): boolean {
+  let [left, right, front, back] = [Infinity, -Infinity, Infinity, -Infinity]
+  for (const [x, y] of ring) {
+    left = Math.min(left, x)
+    right = Math.max(right, x)
+    front = Math.min(front, y)
+    back = Math.max(back, y)
+  }
+  return right > 0 && left < w && back > 0 && front < h
+}
+
+/** Turns lines into overlapping quads with octagons at the bends. The later union merges them. */
+function ribbons(lines: Road[], widthOf: (r: Road) => number, size: [number, number]): Ring[] {
+  const rings: Ring[] = []
+  for (const road of lines) {
+    const r = widthOf(road) / 2
+    if (!r || !touches(road.line, [size[0] + r, size[1] + r])) continue
+    road.line.forEach(([x, y], i) => {
+      rings.push(Array.from({ length: 8 }, (_, k) => {
+        const angle = ((k + 0.5) * Math.PI) / 4
+        return [x + r * Math.cos(angle), y + r * Math.sin(angle)]
+      }))
+      const next = road.line[i + 1]
+      if (!next) return
+      const length = Math.hypot(next[0] - x, next[1] - y)
+      if (length < 1e-6) return
+      const nx = (-(next[1] - y) / length) * r
+      const ny = ((next[0] - x) / length) * r
+      rings.push([[x - nx, y - ny], [next[0] - nx, next[1] - ny], [next[0] + nx, next[1] + ny], [x + nx, y + ny]])
+    })
+  }
+  return rings
+}

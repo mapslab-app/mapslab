@@ -1,0 +1,152 @@
+<script lang="ts">
+  import type { Result } from '../core/pipeline'
+  import type { Dialect } from '../core/types'
+  import LayerPanel from './LayerPanel.svelte'
+  import MapPicker from './MapPicker.svelte'
+  import Preview from './Preview.svelte'
+  import PrinterPanel from './PrinterPanel.svelte'
+  import { app, currentSettings, plan, saveToUrl } from './state.svelte'
+  import { build, export3mf } from './worker'
+
+  let picker: MapPicker
+  let query = $state('')
+  let message = $state('')
+  let view = $state<'map' | 'model'>('map')
+  let busy = $state<'' | 'build' | 'export'>('')
+  let model = $state.raw<{ result: Result; settings: string; tools: typeof plan.tools; origin: [number, number] }>()
+  let place = $state('')
+  let dialect = $state<Dialect>('bambu')
+
+  $effect(() => {
+    dialect = plan.printer.vendor === 'Prusa' ? 'prusa' : 'bambu'
+  })
+  $effect(() => {
+    JSON.stringify(app)
+    const timer = setTimeout(saveToUrl, 300)
+    return () => clearTimeout(timer)
+  })
+
+  const stale = $derived(model !== undefined && model.settings !== JSON.stringify(currentSettings()))
+  const tooTall = $derived(model !== undefined && model.result.height > plan.printer.height)
+
+  async function search(event: SubmitEvent) {
+    event.preventDefault()
+    if (!query.trim()) return
+    message = ''
+    try {
+      const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(query)}`
+      const response = await fetch(url)
+      if (!response.ok) throw new Error(`status ${response.status}`)
+      const [hit] = await response.json()
+      if (!hit) {
+        message = `Nothing found for "${query}".`
+        return
+      }
+      view = 'map'
+      place = hit.name || query
+      picker.show([Number(hit.lon), Number(hit.lat)])
+    } catch (error) {
+      message = `Search failed: ${(error as Error).message}`
+    }
+  }
+
+  async function run() {
+    busy = 'build'
+    message = ''
+    const settings = currentSettings()
+    const origin = plan.origin
+    try {
+      const result = await build(settings)
+      model = { result, settings: JSON.stringify(settings), tools: settings.tools, origin }
+      view = 'model'
+    } catch (error) {
+      message = `Could not build the model: ${(error as Error).message}`
+    } finally {
+      busy = ''
+    }
+  }
+
+  async function download() {
+    if (!model) return
+    busy = 'export'
+    message = ''
+    try {
+      const title = place || `Map ${app.center[1].toFixed(4)}, ${app.center[0].toFixed(4)}`
+      const [lon, lat] = app.center
+      const mapUrl = `https://www.openstreetmap.org/#map=15/${lat.toFixed(5)}/${lon.toFixed(5)}`
+      const file = await export3mf({ title, attribution: model.result.attribution, mapUrl }, dialect, model.origin)
+      const link = document.createElement('a')
+      link.href = URL.createObjectURL(new Blob([file], { type: 'model/3mf' }))
+      link.download = `${title.replace(/[^\p{L}\p{N}]+/gu, '-')}-${plan.size[0]}mm.3mf`
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
+    } catch (error) {
+      message = `Export failed: ${(error as Error).message}`
+    } finally {
+      busy = ''
+    }
+  }
+</script>
+
+<aside>
+  <header>
+    <h1>open3Dmap</h1>
+    <p>Pick a piece of the world. Print it.</p>
+  </header>
+  <form onsubmit={search}>
+    <input type="search" placeholder="Find a place" aria-label="Find a place" bind:value={query} />
+    <button>Go</button>
+  </form>
+
+  <section>
+    <h2>Area</h2>
+    <label class="slider">
+      <span>Ground width <output>{(app.ground / 1000).toFixed(1)} km</output></span>
+      <input type="range" min="300" max="10000" step="100" bind:value={app.ground} />
+    </label>
+    <label class="slider">
+      <span>Rotation <output>{app.rotation}°</output></span>
+      <input type="range" min="-45" max="45" bind:value={app.rotation} />
+    </label>
+    <p class="note">Scale 1:{plan.scale.toLocaleString('en')}. Drag the frame on the map to move it.</p>
+    <button class="quiet" onclick={() => { view = 'map'; picker.centerHere() }}>Bring frame to map center</button>
+  </section>
+
+  <PrinterPanel />
+  <LayerPanel />
+
+  <footer>
+    {#if message}<p class="warn" role="alert">{message}</p>{/if}
+    {#if model && !stale}
+      <p class="note">
+        {model.result.height.toFixed(1)} mm tall. {model.tools.length} filament{model.tools.length > 1 ? 's' : ''}{#if model.result.swaps}, up to {model.result.swaps} changes{/if}.
+      </p>
+      {#if tooTall}<p class="warn">Taller than this printer allows ({plan.printer.height} mm).</p>{/if}
+      <label class="field">Slicer
+        <select bind:value={dialect}>
+          <option value="bambu">Bambu Studio / Orca</option>
+          <option value="prusa">PrusaSlicer</option>
+        </select>
+      </label>
+      <button class="main" disabled={!!busy} onclick={download}>{busy === 'export' ? 'Writing file…' : 'Download 3MF'}</button>
+    {:else}
+      <button class="main" disabled={!!busy} onclick={run}>
+        {busy === 'build' ? 'Building model…' : stale ? 'Rebuild model' : 'Build model'}
+      </button>
+    {/if}
+  </footer>
+</aside>
+
+<main>
+  <div class={['pane', { hidden: view !== 'map' }]}><MapPicker bind:this={picker} /></div>
+  {#if model}
+    <div class={['pane', { hidden: view !== 'model' }]}>
+      <Preview parts={model.result.parts} tools={model.tools} printer={plan.printer} fit={plan.fit} origin={model.origin} />
+      <p class="credits">{model.result.attribution.join(' · ')}</p>
+    </div>
+  {/if}
+  <nav>
+    <button class={{ active: view === 'map' }} onclick={() => (view = 'map')}>Map</button>
+    <button class={{ active: view === 'model' }} disabled={!model} onclick={() => (view = 'model')}>Model</button>
+  </nav>
+</main>

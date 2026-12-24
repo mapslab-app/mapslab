@@ -2,17 +2,23 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import Module from 'manifold-3d'
-import sharp from 'sharp'
+import { init as initWebp } from '@jsquash/webp/decode.js'
 import type { Settings } from '../src/core/pipeline'
 import type { Frame } from '../src/core/project'
 import { mapterhorn } from '../src/sources/mapterhorn'
 import { openFreeMap } from '../src/sources/openfreemap'
 import { getBytes, type GetBytes } from '../src/sources/source'
 
+// The browser loads this file by URL; Node has to be handed the bytes and lacks ImageData.
+globalThis.ImageData ??= class {
+  constructor(public data: Uint8ClampedArray, public width: number, public height: number) {}
+} as unknown as typeof ImageData
+await initWebp(await WebAssembly.compile(readFileSync('node_modules/@jsquash/webp/codec/dec/webp_dec.wasm')))
+
 const CACHE = resolve('tests/fixtures/tiles')
 
 /** Tiles come from the network once, then from disk. */
-const cached: GetBytes = async (url) => {
+export const cached: GetBytes = async (url) => {
   mkdirSync(CACHE, { recursive: true })
   const file = join(CACHE, createHash('sha1').update(url).digest('hex'))
   if (existsSync(file)) {
@@ -26,11 +32,7 @@ const cached: GetBytes = async (url) => {
 
 export const sources = {
   features: openFreeMap(undefined, cached),
-  heights: mapterhorn(
-    async (webp) => new Uint8Array(await sharp(webp).ensureAlpha().raw().toBuffer()),
-    undefined,
-    cached,
-  ),
+  heights: mapterhorn(undefined, cached),
 }
 
 export async function manifold() {

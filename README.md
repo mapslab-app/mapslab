@@ -35,6 +35,7 @@ Mixed nozzle sizes are experimental. You can give each layer its own nozzle and 
 | `npm test` | Unit tests and three real places (needs internet the first time) |
 | `npm run check` | Type check |
 | `npm run test:e2e` | Full flow in headless Chrome; needs `npm run dev` running |
+| `npm run test:noise` | Checks that browser privacy noise cannot corrupt the terrain; needs `npm run dev` running |
 | `npm run test:slicers` | Slices test files with the installed slicers (macOS) |
 | `node scripts/import-printers.ts` | Refreshes `printers.json` from installed slicers (macOS) |
 

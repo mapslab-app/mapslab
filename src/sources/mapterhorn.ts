@@ -1,3 +1,4 @@
+import decodeWebp from '@jsquash/webp/decode.js'
 import { apply, EARTH, invert, mercatorToModel, tilesCovering } from '../core/project'
 import { getBytes, type GetBytes, type HeightSource } from './source'
 
@@ -6,21 +7,13 @@ const GLOBAL_ZOOM = 12
 const MAX_ZOOM = 17
 const MAX_TILES = 36
 
-export type DecodeImage = (webp: Uint8Array) => Promise<Uint8ClampedArray | Uint8Array>
-
-/** RGBA pixels straight from the file: color management or alpha premultiplying would corrupt the heights. */
-export const decodeInBrowser: DecodeImage = async (webp) => {
-  const bitmap = await createImageBitmap(new Blob([webp as BlobPart]), {
-    colorSpaceConversion: 'none',
-    premultiplyAlpha: 'none',
-  })
-  const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d', { willReadFrequently: true })!
-  context.drawImage(bitmap, 0, 0)
-  return context.getImageData(0, 0, bitmap.width, bitmap.height).data
-}
+/**
+ * Decodes in WebAssembly, never through a canvas. Safari alters canvas pixels slightly to stop
+ * fingerprinting, and one step of red is 256 m of height.
+ */
+const decode = async (webp: Uint8Array) => (await decodeWebp(webp.slice().buffer)).data
 
 export function mapterhorn(
-  decode: DecodeImage = decodeInBrowser,
   base = 'https://tiles.mapterhorn.com',
   get: GetBytes = getBytes,
 ): HeightSource {

@@ -10,9 +10,11 @@
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "test": "vitest run",
     "test:e2e": "node tests/e2e/flow.ts",
+    "test:noise": "node tests/e2e/noise.ts",
     "test:slicers": "SLICERS=1 vitest run slicer"
   },
   "dependencies": {
+    "@jsquash/webp": "^1.5.0",
     "@mapbox/vector-tile": "^3.0.0",
     "fflate": "^0.8.4",
     "manifold-3d": "^4.0.0",

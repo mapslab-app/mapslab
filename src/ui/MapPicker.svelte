@@ -35,7 +35,7 @@
   /** Zoom at which the frame fills about two thirds of the view. */
   function zoomFor(lat: number) {
     const pixels = Math.min(container.clientWidth, container.clientHeight) * 0.65
-    return Math.log2((40075016 * Math.cos((lat * Math.PI) / 180) * pixels) / (512 * app.ground))
+    return Math.log2((40075016 * Math.cos((lat * Math.PI) / 180) * pixels) / (512 * app.ground * Math.max(1, plan.size[1] / plan.size[0])))
   }
 
   onMount(() => {

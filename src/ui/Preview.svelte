@@ -2,11 +2,10 @@
   import { onMount } from 'svelte'
   import * as THREE from 'three'
   import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-  import type { Fit, Printer, Rect } from '../core/bed'
   import type { Part, Tool } from '../core/types'
 
-  type Props = { parts: Part[]; tools: Tool[]; printer: Printer; fit: Fit; origin: [number, number] }
-  let { parts, tools, printer, fit, origin }: Props = $props()
+  type Props = { parts: Part[]; tools: Tool[]; size: [number, number] }
+  let { parts, tools, size }: Props = $props()
 
   let container: HTMLDivElement
   const scene = new THREE.Scene()
@@ -20,6 +19,7 @@
   const camera = new THREE.PerspectiveCamera(35, 1, 1, 5000)
   camera.up.set(0, 0, 1)
   let draw = () => {}
+  let look = (_width: number, _depth: number) => {}
 
   function empty(group: THREE.Group) {
     group.traverse((node) => {
@@ -43,19 +43,14 @@
     draw()
   })
 
+  /** A plate under the model, a little larger on every side. */
   $effect(() => {
-    model.position.set(origin[0], origin[1], 0)
     empty(bed)
-    const [w, h] = printer.bed
-    const flat = ([l, f, r, b]: Rect, color: string, z: number) => {
-      const plane = new THREE.Mesh(new THREE.PlaneGeometry(r - l, b - f), new THREE.MeshBasicMaterial({ color }))
-      plane.position.set((l + r) / 2, (f + b) / 2, z)
-      bed.add(plane)
-    }
-    flat([0, 0, w, h], '#3a4048', -0.6)
-    for (const [l, f, r, b] of printer.keepOut ?? []) flat([l, f, Math.min(r, w), Math.min(b, h)], '#b3372a', -0.4)
-    if (fit.tower) flat(fit.tower, '#c9a227', -0.4)
-    draw()
+    const [w, d] = size
+    const plate = new THREE.Mesh(new THREE.PlaneGeometry(w + 24, d + 24), new THREE.MeshBasicMaterial({ color: '#3a4048' }))
+    plate.position.set(w / 2, d / 2, -0.6)
+    bed.add(plate)
+    look(w, d)
   })
 
   onMount(() => {
@@ -63,10 +58,7 @@
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
     container.append(renderer.domElement)
     const controls = new OrbitControls(camera, renderer.domElement)
-    const [w, h] = printer.bed
     controls.maxPolarAngle = Math.PI / 2
-    controls.target.set(w / 2, h / 2, 5)
-    camera.position.set(w / 2 + w * 0.35, -h * 1.05, w * 1.15)
     let queued = 0
     draw = () => {
       queued ||= requestAnimationFrame(() => {
@@ -84,7 +76,14 @@
       draw()
     })
     resize.observe(container)
-    controls.update()
+    look = (w, d) => {
+      const reach = 1.2 * Math.max(w, d)
+      controls.target.set(w / 2, d / 2, 5)
+      camera.position.set(w / 2 + reach * 0.35, d / 2 - reach * 1.55, reach * 1.15)
+      controls.update()
+      draw()
+    }
+    look(...size)
     return () => {
       cancelAnimationFrame(queued)
       resize.disconnect()

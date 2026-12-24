@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { write3mf } from '../src/core/3mf'
+import { placeOnBed } from '../src/core/bed'
 import { buildModel } from '../src/core/pipeline'
 import { manifold, PLACES, settings, sources } from './helpers'
 import { installed, slice } from './slicers'
@@ -17,7 +18,7 @@ describe.runIf(process.env.SLICERS)('a real city slices with all its filaments',
       const model = await buildModel(await manifold(), sources, s)
       mkdirSync('tests/out', { recursive: true })
       const file = `tests/out/${place}-${slicer}.3mf`
-      writeFileSync(file, write3mf(model.parts, { title: place, attribution: model.attribution }, slicer, [60, 60]))
+      writeFileSync(file, write3mf(model.parts, { title: place, attribution: model.attribution }, slicer, placeOnBed(slicer, s.frame.size)))
       const result = await slice(slicer, file, model.tools.map((t) => t.color))
       const changes = result.gcode.match(slicer === 'prusa' ? /^T\d\b/gm : /^M620 S\d+A/gm)?.length ?? 0
       const complaints = result.log.split('\n').filter((l) => /repair|manifold|open edge|empty layer|warning/i.test(l)).slice(0, 5)

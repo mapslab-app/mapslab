@@ -1,16 +1,10 @@
-import { fitBed, type Printer } from '../core/bed'
 import type { Settings } from '../core/pipeline'
 import { lineWidthFor, minFeature } from '../core/printability'
 import { roofRange } from '../core/roofs'
 import { describePlace } from '../core/label'
 import { hasBuildings, scaleOf, toMercator, EARTH, type Frame } from '../core/project'
 import { ROLES, type Role, type Tool } from '../core/types'
-import list from '../data/printers.json'
 import { readSaved, type Saved } from './saved'
-
-export const printers = list as unknown as Printer[]
-
-const CUSTOM: Printer = { id: 'custom', vendor: 'Other', name: 'Custom bed', bed: [220, 220], height: 250, nozzles: 1 }
 
 function restore(): Saved {
   let saved: unknown
@@ -19,19 +13,17 @@ function restore(): Saved {
   } catch {
     // No link, or a broken one.
   }
-  return readSaved(saved, printers.map((p) => p.id))
+  return readSaved(saved)
 }
 
 export const app = $state(restore())
 
 export const saveToUrl = () => history.replaceState(null, '', `#${encodeURIComponent(JSON.stringify(app))}`)
 
-const printer = $derived<Printer>(
-  app.printer === 'custom' ? { ...CUSTOM, bed: app.bed } : (printers.find((p) => p.id === app.printer) ?? CUSTOM),
-)
-
 /** Layers with the same color and nozzle share a filament slot. */
 const slots = $derived.by(() => {
+  const { terrain } = app.layers
+  const mixed = app.mixedNozzles && app.colors === 'multi'
   const tools: Tool[] = []
   const assign = {} as Record<Role, number | null>
   for (const role of ROLES) {
@@ -40,11 +32,9 @@ const slots = $derived.by(() => {
       assign[role] = null
       continue
     }
-    const { color, nozzle } = app.colors === 'single' ? app.layers.terrain : chosen
-    assign[role] = slotFor(color, nozzle)
+    assign[role] = slotFor(app.colors === 'single' ? terrain.color : chosen.color, mixed ? chosen.nozzle : terrain.nozzle)
   }
-  const { color, nozzle } = app.layers.terrain
-  const label = app.label.on ? slotFor(app.colors === 'single' ? color : app.label.color, nozzle) : null
+  const label = app.label.on ? slotFor(app.colors === 'single' ? terrain.color : app.label.color, terrain.nozzle) : null
   return { tools, assign, label }
 
   function slotFor(color: string, nozzle: number): number {
@@ -54,21 +44,7 @@ const slots = $derived.by(() => {
   }
 })
 
-const nozzleSizes = $derived([...new Set(slots.tools.map((t) => t.nozzle))])
-const fit = $derived(fitBed(printer, {
-  aspect: app.shape === 'square' ? 1 : printer.bed[0] / printer.bed[1],
-  filaments: slots.tools.length,
-  nozzlesUsed: printer.nozzles > 1 ? Math.min(printer.nozzles, slots.tools.length) : 1,
-}))
-
-const size = $derived.by((): [number, number] => {
-  const width = Math.min(app.mm ?? Infinity, fit.size[0])
-  return [width, Math.round((width * fit.size[1]) / fit.size[0])]
-})
-const origin = $derived<[number, number]>([
-  fit.origin[0] + (fit.size[0] - size[0]) / 2,
-  fit.origin[1] + (fit.size[1] - size[1]) / 2,
-])
+const size = $derived<[number, number]>([app.size[0], app.square ? app.size[0] : app.size[1]])
 const frame = $derived<Frame>({ center: app.center, rotation: app.rotation, size, groundWidth: app.ground })
 
 /** The widest area where pitched roofs can be printed, or 0 without buildings. */
@@ -95,12 +71,8 @@ export const plan = {
   get hasBuildings() { return hasBuildings(frame) },
   get roofLimit() { return roofLimit },
   get placeName() { return placeName },
-  get printer() { return printer },
   get tools() { return slots.tools },
-  get nozzleSizes() { return nozzleSizes },
-  get fit() { return fit },
   get size() { return size },
-  get origin() { return origin },
   get frame() { return frame },
   get scale() { return scaleOf(frame) },
 }

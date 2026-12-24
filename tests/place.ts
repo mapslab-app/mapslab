@@ -9,7 +9,9 @@ export function checkPlace(name: keyof typeof PLACES, tallerThan: number, roles:
   it(`${name}: valid solids that fill the block without overlapping`, async () => {
     const wasm = await manifold()
     const start = performance.now()
-    const { parts, height, swaps, timings } = await buildModel(wasm, sources, settings(PLACES[name], ground, 180, over))
+    const chosen = settings(PLACES[name], ground, 180, over)
+    const { size } = chosen.frame
+    const { parts, height, swaps, timings } = await buildModel(wasm, sources, chosen)
     const built = performance.now()
     expect(parts.map((p) => p.role)).toEqual(expect.arrayContaining(['terrain', 'label', ...roles]))
     expect(height).toBeGreaterThan(tallerThan)
@@ -17,7 +19,7 @@ export function checkPlace(name: keyof typeof PLACES, tallerThan: number, roles:
     for (const { role, mesh } of parts) {
       if (role === 'terrain' || role === 'label') continue
       for (let i = 0; i < mesh.positions.length; i++) {
-        if (i % 3 < 2 && (mesh.positions[i] < 1.2 || mesh.positions[i] > 178.8)) throw new Error(`${role} reaches the side`)
+        if (i % 3 < 2 && (mesh.positions[i] < 1.2 || mesh.positions[i] > size[i % 3] - 1.2)) throw new Error(`${role} reaches the side`)
       }
     }
     const solids = parts.map(({ mesh }) =>
@@ -26,7 +28,7 @@ export function checkPlace(name: keyof typeof PLACES, tallerThan: number, roles:
     const sum = solids.reduce((v, s) => v + s.volume(), 0)
     const joined = wasm.Manifold.union(solids).volume()
     mkdirSync('tests/out', { recursive: true })
-    writeFileSync(`tests/out/${name}.json`, JSON.stringify({
+    writeFileSync(`tests/out/${name}-${size.join('x')}.json`, JSON.stringify({
       timings, height, swaps, build: built - start, check: performance.now() - built, overlap: (sum - joined) / joined,
       triangles: Object.fromEntries(parts.map((p) => [p.role, p.mesh.indices.length / 3])),
     }))

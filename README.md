@@ -22,7 +22,7 @@ npm run dev
 ![Choosing the area](docs/map.jpg)
 
 1. **Find a place** and drag the frame over it. It covers 300 m to 100 km.
-2. **Choose your printer.** 339 models are listed. The size already leaves out zones the printer cannot reach and room for the prime tower.
+2. **Set the size** in millimeters, square or rectangular. The app lists the largest sizes for common printers, with room for the prime tower.
 3. **Pick a color per layer.** Layers with the same color share a filament, so four slots are enough if you double up. With a single filament, water and streets become relief.
 4. **Build and download.** Open the 3MF in your slicer and set the filament colors there, because the file does not store them. Slice with 0.2 mm layers; all heights are rounded to that.
 
@@ -32,7 +32,7 @@ Start small. A 60 mm tile shows how your colors and streets come out before you 
 
 ## Slicers
 
-The app picks the file format from your printer. A link under the download button gives you the other one.
+There are two downloads, because Bambu Studio and Orca read part colors from a different place than PrusaSlicer. The app does not know your printer, so check where the model sits on the bed, or use Arrange.
 
 | Slicer | Status |
 |---|---|
@@ -46,8 +46,8 @@ The app picks the file format from your printer. A link under the download butto
 - Buildings disappear above roughly 20 to 30 km, because the map leaves them out at that range.
 - Many buildings have no height in OpenStreetMap. They get 5 m.
 - Pitched roofs are guessed from the outline of small houses. They appear on maps up to about 1 km, where they are tall enough to print.
-- Satellite land cover fills blank spots only in the Alps (5 to 17° E, 43 to 48° N), on maps wider than about 4 km.
 - Mixed nozzle sizes are experimental. The detail adapts to the nozzle, but you have to assign nozzles in the slicer.
+- Satellite land cover fills blank spots only in the Alps (5 to 17° E, 43 to 48° N), on maps wider than about 4 km.
 
 ## How it works
 
@@ -69,13 +69,11 @@ Apart from the worker file, `src/core` has no browser code, so it also runs in N
 | `npm run test:noise` | Checks that browser privacy noise cannot distort the terrain, with `npm run dev` running |
 | `npm run test:slicers` | Slices test files with the installed slicers (macOS) |
 
-Scripts in `scripts/` refresh the printer list, the land cover and the pictures above.
+Scripts in `scripts/` refresh the land cover and the pictures above.
 
 ## License
 
 The code is released under the [Unlicense](LICENSE): do what you want with it. Libraries and the Noto Sans font keep their own licenses, collected in `THIRD_PARTY_NOTICES.txt` in every build.
-
-Printer names, bed sizes and keep-out zones are facts read from the profiles shipped with Bambu Studio and OrcaSlicer, which are AGPL-3.0. No profile text is copied, and we claim no rights in those facts.
 
 Map data belongs to its makers. Keep these credits when you share a model:
 

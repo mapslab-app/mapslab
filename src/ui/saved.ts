@@ -1,12 +1,17 @@
 import { ROLES, type Role } from '../core/types'
 
 export const NOZZLES = [0.2, 0.4, 0.6, 0.8]
-export const BED = { min: 60, max: 1200 }
+/** Limits for each side of the model, in mm. */
+export const SIZE = { min: 50, max: 1000 }
 
 export type Layer = { on: boolean; color: string; nozzle: number }
 export type Saved = {
-  center: [number, number]; ground: number; rotation: number; printer: string; bed: [number, number]
-  colors: 'multi' | 'single'; shape: 'square' | 'bed'; mm: number | null
+  center: [number, number]; ground: number; rotation: number
+  /** Width and depth of the model in mm. The depth only counts when `square` is off. */
+  size: [number, number]; square: boolean
+  colors: 'multi' | 'single'
+  /** Each layer has its own nozzle size. When off, all use the one of the terrain. */
+  mixedNozzles: boolean
   /** An empty title means: use the name of the place. */
   label: { on: boolean; title: string; color: string; raise: number }
   place: {
@@ -21,8 +26,8 @@ export type Saved = {
 
 const layer = (color: string): Layer => ({ on: true, color, nozzle: 0.4 })
 export const defaults: Saved = {
-  center: [11.3933, 47.2682], ground: 2000, rotation: 0, printer: 'bbl/bambu-lab-p1s', bed: [220, 220],
-  colors: 'multi', shape: 'square', mm: null,
+  center: [11.3933, 47.2682], ground: 2000, rotation: 0, size: [208, 208], square: true,
+  colors: 'multi', mixedNozzles: false,
   layers: {
     terrain: layer('#d9cdb4'), water: layer('#3c82c8'), ice: layer('#f2f2f2'), rock: layer('#8f8c88'),
     forest: layer('#3f6b3a'), grass: layer('#8db56b'),
@@ -46,23 +51,24 @@ const pair = (v: unknown, x: [number, number], y: [number, number]): [number, nu
 const place = (v: unknown) => pair(v, [-180, 180], [-85, 85])
 
 /** Links come from anyone, so every field is checked and falls back to its default. */
-export function readSaved(input: unknown, printerIds: string[]): Saved {
+export function readSaved(input: unknown): Saved {
   const s = fields(input)
   const d = defaults
   const layers = fields(s.layers)
   const label = fields(s.label)
   const named = fields(s.place)
   const at = place(named.at)
+  // Early links held only a width, next to a printer.
+  const width = number(s.mm, SIZE.min, SIZE.max, d.size[0])
   const name = text(named.name, 100)
   return {
     center: place(s.center) ?? [...d.center],
     ground: number(s.ground, 300, 100_000, d.ground),
     rotation: number(s.rotation, -45, 45, d.rotation),
-    printer: oneOf(s.printer, ['custom', ...printerIds], d.printer),
-    bed: pair(s.bed, [BED.min, BED.max], [BED.min, BED.max]) ?? [...d.bed],
+    size: pair(s.size, [SIZE.min, SIZE.max], [SIZE.min, SIZE.max]) ?? [width, width],
+    square: flag(s.square, d.square),
     colors: oneOf(s.colors, ['multi', 'single'], d.colors),
-    shape: oneOf(s.shape, ['square', 'bed'], d.shape),
-    mm: inRange(s.mm, 10, BED.max) ? s.mm : null,
+    mixedNozzles: flag(s.mixedNozzles, d.mixedNozzles),
     label: {
       on: flag(label.on, d.label.on),
       title: text(label.title, 60),

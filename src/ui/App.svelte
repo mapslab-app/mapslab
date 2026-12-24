@@ -1,11 +1,12 @@
 <script lang="ts">
+  import { placeOnBed } from '../core/bed'
   import type { Result } from '../core/pipeline'
   import type { Dialect } from '../core/types'
   import LabelPanel from './LabelPanel.svelte'
   import LayerPanel from './LayerPanel.svelte'
   import MapPicker from './MapPicker.svelte'
   import Preview from './Preview.svelte'
-  import PrinterPanel from './PrinterPanel.svelte'
+  import SizePanel from './SizePanel.svelte'
   import { fileInfo } from './saved'
   import { app, currentSettings, plan, saveToUrl } from './state.svelte'
   import { build, export3mf } from './worker'
@@ -14,13 +15,11 @@
   let query = $state('')
   let message = $state('')
   let view = $state<'map' | 'model'>('map')
-  let busy = $state<'' | 'build' | 'export'>('')
-  let model = $state.raw<{ result: Result; settings: string; origin: [number, number] }>()
+  let busy = $state<'' | 'build' | Dialect>('')
+  let model = $state.raw<{ result: Result; settings: string; size: [number, number] }>()
 
   // PrusaSlicer reads part colors from a different place than Bambu Studio and Orca, so one file cannot serve both.
-  const usual = $derived<Dialect>(plan.printer.vendor === 'Prusa' ? 'prusa' : 'bambu')
-  const SLICERS: Record<Dialect, string> = { bambu: 'Bambu Studio or Orca', prusa: 'PrusaSlicer' }
-  const other = $derived<Dialect>(usual === 'prusa' ? 'bambu' : 'prusa')
+  const SLICERS: [Dialect, string][] = [['bambu', 'Bambu Studio or Orca'], ['prusa', 'PrusaSlicer']]
 
   $effect(() => {
     JSON.stringify(app)
@@ -29,7 +28,6 @@
   })
 
   const stale = $derived(model !== undefined && model.settings !== JSON.stringify(currentSettings()))
-  const tooTall = $derived(model !== undefined && model.result.height > plan.printer.height)
 
   /** Even slider steps feel right when each one changes the width by the same percentage. */
   const [NEAREST, WIDEST] = [300, 100_000]
@@ -83,10 +81,10 @@
     message = ''
     if (app.label.on && !app.label.title.trim() && !plan.placeName) await nameThePlace()
     const settings = currentSettings()
-    const origin = plan.origin
+    const size = plan.size
     try {
       const result = await build(settings)
-      model = { result, settings: JSON.stringify(settings), origin }
+      model = { result, settings: JSON.stringify(settings), size }
       view = 'model'
       if (result.coverFailed) message = 'The satellite land cover could not be loaded, so unmapped land stays plain.'
     } catch (error) {
@@ -98,14 +96,14 @@
 
   async function download(dialect: Dialect) {
     if (!model) return
-    busy = 'export'
+    busy = dialect
     message = ''
     try {
       const info = fileInfo(app, plan.placeName)
-      const file = await export3mf({ ...info, attribution: model.result.attribution }, dialect, model.origin)
+      const file = await export3mf({ ...info, attribution: model.result.attribution }, dialect, placeOnBed(dialect, model.size))
       const link = document.createElement('a')
       link.href = URL.createObjectURL(new Blob([file], { type: 'model/3mf' }))
-      link.download = `${info.title.replace(/[^\p{L}\p{N}]+/gu, '-')}-${plan.size[0]}mm.3mf`
+      link.download = `${info.title.replace(/[^\p{L}\p{N}]+/gu, '-')}-${model.size.join('x')}mm.3mf`
       link.click()
       setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
     } catch (error) {
@@ -142,7 +140,7 @@
     <button class="quiet" onclick={() => { view = 'map'; picker.centerHere() }}>Bring frame to map center</button>
   </section>
 
-  <PrinterPanel />
+  <SizePanel />
   <LayerPanel />
   <LabelPanel />
 
@@ -169,9 +167,9 @@
       </ol>
       {#if tools.length > 4}<p class="note">Too many filaments? Layers with the same color share one.</p>{/if}
       {#if model.result.missing}<p class="warn">The label font lacks: {model.result.missing}. Type the name in Latin letters.</p>{/if}
-      {#if tooTall}<p class="warn">Taller than this printer allows ({plan.printer.height} mm).</p>{/if}
-      <button class="main" disabled={!!busy} onclick={() => download(usual)}>{busy === 'export' ? 'Writing file…' : 'Download 3MF'}</button>
-      <button class="link" disabled={!!busy} onclick={() => download(other)}>Using {SLICERS[other]}? Download this version</button>
+      {#each SLICERS as [dialect, name] (dialect)}
+        <button class="main" disabled={!!busy} onclick={() => download(dialect)}>{busy === dialect ? 'Writing file…' : `Download for ${name}`}</button>
+      {/each}
     {:else}
       <button class="main" disabled={!!busy} onclick={run}>
         {busy === 'build' ? 'Building model…' : stale ? 'Rebuild model' : 'Build model'}
@@ -184,7 +182,7 @@
   <div class={['pane', { hidden: view !== 'map' }]}><MapPicker bind:this={picker} /></div>
   {#if model}
     <div class={['pane', { hidden: view !== 'model' }]}>
-      <Preview parts={model.result.parts} tools={model.result.tools} printer={plan.printer} fit={plan.fit} origin={model.origin} />
+      <Preview parts={model.result.parts} tools={model.result.tools} size={model.size} />
       <p class="credits">
         <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> ·
         <a href="https://openmaptiles.org">© OpenMapTiles</a> ·

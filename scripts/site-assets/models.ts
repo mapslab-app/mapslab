@@ -12,7 +12,7 @@ import { fonts, manifold, sources } from '../../tests/helpers'
 import { toGlb } from './glb'
 import { PLACES, type Place, type PlaceName } from './places'
 
-/** Same as the defaults in src/ui/state.svelte.ts: a Bambu Lab P1S leaves a 208 mm square. */
+/** Colors as in the app's defaults. 208 mm is the largest square that leaves room for a prime tower on a 256 mm bed. */
 const MM = 208
 const COLORS = ['#d9cdb4', '#3c82c8', '#f2f2f2', '#8f8c88', '#3f6b3a', '#8db56b', '#4a4a4a']
 

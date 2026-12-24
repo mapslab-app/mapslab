@@ -5,24 +5,23 @@ import { once } from '../src/core/once'
 import type { Part } from '../src/core/types'
 import { defaults, fileInfo, readSaved } from '../src/ui/saved'
 
-const ids = ['bbl/bambu-lab-p1s', 'prusa/prusa-mini']
-
 it('reads its own links back unchanged', () => {
-  const mine = { ...defaults, center: [-73.9, 40.7], ground: 20_000, printer: 'prusa/prusa-mini', mm: 60,
+  const mine = { ...defaults, center: [-73.9, 40.7], ground: 20_000, size: [120, 80], square: false, mixedNozzles: true,
     place: { name: 'Manhattan', at: [-73.9, 40.7], level: 10 }, label: { on: false, title: 'Mine', color: '#c8431d', raise: -0.4 } }
-  expect(readSaved(JSON.parse(JSON.stringify(mine)), ids)).toEqual(mine)
+  expect(readSaved(JSON.parse(JSON.stringify(mine)))).toEqual(mine)
 })
 
 it('replaces everything a hostile link gets wrong', () => {
-  for (const bad of [null, 7, 'x', [], {}]) expect(readSaved(bad, ids)).toEqual(defaults)
+  for (const bad of [null, 7, 'x', [], {}]) expect(readSaved(bad)).toEqual(defaults)
   const hostile = {
-    center: ['x', 1], ground: -5, rotation: 1e9, printer: 'nope', bed: [0, 0], colors: 'url(x)', shape: 3, mm: 'wide',
+    center: ['x', 1], ground: -5, rotation: 1e9, size: [0, 1e9], square: 'no', colors: 'url(x)', mixedNozzles: 1, mm: 'wide',
     label: { on: 'yes', title: 5, color: 'url(http://example.com/)', raise: null }, place: { name: 'x', at: [999, 0] },
     layers: { terrain: { color: 'url(http://example.com/)', nozzle: 9, on: 1 }, water: null, extra: { color: 'red' } },
     exaggeration: NaN, buildingScale: '2', layerHeight: 0, fillBlanks: 0, roofs: 'no', __proto__: { a: 1 },
   }
-  expect(readSaved(hostile, ids)).toEqual(defaults)
-  expect(readSaved({ label: { title: 'a'.repeat(500) } }, ids).label.title).toHaveLength(60)
+  expect(readSaved(hostile)).toEqual(defaults)
+  expect(readSaved({ mm: 120, printer: 'old', shape: 'square' }).size).toEqual([120, 120])
+  expect(readSaved({ label: { title: 'a'.repeat(500) } }).label.title).toHaveLength(60)
 })
 
 it('writes no location into the file when the label is off', () => {

@@ -9,7 +9,8 @@ import { describePlace } from '../src/core/label'
 import { scaleOf, type Frame } from '../src/core/project'
 import { mapterhorn } from '../src/sources/mapterhorn'
 import { openFreeMap } from '../src/sources/openfreemap'
-import { getBytes, type GetBytes } from '../src/sources/source'
+import { worldCover } from '../src/sources/worldcover'
+import type { GetBytes } from '../src/sources/source'
 
 // The browser loads this file by URL; Node has to be handed the bytes and lacks ImageData.
 globalThis.ImageData ??= class {
@@ -27,7 +28,9 @@ export const cached: GetBytes = async (url) => {
     const bytes = readFileSync(file)
     return bytes.length ? new Uint8Array(bytes) : null
   }
-  const bytes = await getBytes(url)
+  const reply = await fetch(url, { headers: { 'User-Agent': 'mapslab-tests' } })
+  if (!reply.ok && reply.status !== 404 && reply.status !== 204) throw new Error(`${reply.status} for ${url}`)
+  const bytes = reply.status === 200 ? new Uint8Array(await reply.arrayBuffer()) : null
   writeFileSync(file, bytes ?? new Uint8Array(0))
   return bytes
 }
@@ -41,6 +44,7 @@ export const sources = {
   fonts: async () => fonts,
   features: openFreeMap(undefined, cached),
   heights: mapterhorn(undefined, cached),
+  cover: worldCover('public/landcover/', async (path) => new Uint8Array(readFileSync(path))),
 }
 
 export async function manifold() {
@@ -54,6 +58,7 @@ export const PLACES = {
   innsbruck: [11.3933, 47.2682],
   manhattan: [-73.985, 40.7484],
   aletsch: [8.0231, 46.5185],
+  mittenwald: [11.2625, 47.4425],
 } satisfies Record<string, [number, number]>
 
 export function settings(center: [number, number], groundWidth: number, mm = 180, over: Partial<Settings> = {}): Settings {
@@ -66,7 +71,7 @@ export function settings(center: [number, number], groundWidth: number, mm = 180
     assign: { terrain: 1, water: 2, grass: 3, road: 4, building: 5, ice: 5, rock: 6, forest: 7 },
     inlays: { water: { depth: 0.8, raise: -0.4 }, road: skin, ice: skin, rock: skin, forest: skin, grass: skin },
     label: { title: 'Test', detail: describePlace(center, scaleOf(frame)), toolId: 1, raise: 0.6 },
-    layerHeight: 0.2, base: 2, exaggeration: 1, buildingScale: 1, smoothing: 1,
+    fillBlanks: true, roofs: false, layerHeight: 0.2, base: 2, exaggeration: 1, buildingScale: 1, smoothing: 1,
     ...over,
   }
 }

@@ -1,15 +1,15 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
-import { buildModel } from '../src/core/pipeline'
+import { buildModel, type Settings } from '../src/core/pipeline'
 import type { Role } from '../src/core/types'
 import { manifold, PLACES, settings, sources } from './helpers'
 
 /** One file per place, so vitest builds them in parallel. */
-export function checkPlace(name: keyof typeof PLACES, tallerThan: number, roles: Role[], ground = 2000) {
+export function checkPlace(name: keyof typeof PLACES, tallerThan: number, roles: Role[], ground = 2000, over: Partial<Settings> = {}) {
   it(`${name}: valid solids that fill the block without overlapping`, async () => {
     const wasm = await manifold()
     const start = performance.now()
-    const { parts, height, swaps, timings } = await buildModel(wasm, sources, settings(PLACES[name], ground))
+    const { parts, height, swaps, timings } = await buildModel(wasm, sources, settings(PLACES[name], ground, 180, over))
     const built = performance.now()
     expect(parts.map((p) => p.role)).toEqual(expect.arrayContaining(['terrain', 'label', ...roles]))
     expect(height).toBeGreaterThan(tallerThan)

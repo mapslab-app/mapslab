@@ -1,5 +1,5 @@
 import Module, { type ManifoldToplevel } from 'manifold-3d'
-import { parse, type Font } from 'opentype.js'
+import { parse } from 'opentype.js'
 import cyrillic from '@fontsource/noto-sans/files/noto-sans-cyrillic-700-normal.woff?url'
 import greek from '@fontsource/noto-sans/files/noto-sans-greek-700-normal.woff?url'
 import latinExt from '@fontsource/noto-sans/files/noto-sans-latin-ext-700-normal.woff?url'
@@ -8,7 +8,9 @@ import vietnamese from '@fontsource/noto-sans/files/noto-sans-vietnamese-700-nor
 import wasmUrl from 'manifold-3d/manifold.wasm?url'
 import { mapterhorn } from '../sources/mapterhorn'
 import { openFreeMap } from '../sources/openfreemap'
+import { worldCover } from '../sources/worldcover'
 import { write3mf } from './3mf'
+import { once } from './once'
 import { buildModel, type Result, type Settings } from './pipeline'
 import type { Dialect, ModelInfo } from './types'
 
@@ -17,10 +19,14 @@ export type Request =
   | { id: number; type: 'export'; info: ModelInfo; dialect: Dialect; origin: [number, number] }
 export type Reply = { id: number } & ({ result: Result } | { file: Uint8Array<ArrayBuffer> } | { error: string })
 
-let loadedFonts: Promise<Font[]> | undefined
-const fonts = () => (loadedFonts ??= Promise.all([latin, latinExt, cyrillic, greek, vietnamese].map(async (url) =>
-  parse(await (await fetch(url)).arrayBuffer()))))
-const sources = { features: openFreeMap(), heights: mapterhorn(), fonts }
+const fonts = once(() => Promise.all([latin, latinExt, cyrillic, greek, vietnamese].map(async (url) => {
+  const response = await fetch(url)
+  if (!response.ok) throw new Error(`Could not load the letters (${response.status})`)
+  return parse(await response.arrayBuffer())
+})))
+// Built workers live in assets/, one level below the page.
+const landcover = new URL(import.meta.env.DEV ? '/landcover/' : '../landcover/', self.location.href).href
+const sources = { features: openFreeMap(), heights: mapterhorn(), cover: worldCover(landcover), fonts }
 const wasm: Promise<ManifoldToplevel> = Module({ locateFile: () => wasmUrl }).then((m) => {
   ;(m as { setup?: () => void }).setup?.()
   return m

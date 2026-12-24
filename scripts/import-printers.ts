@@ -34,7 +34,7 @@ function readVendor(root: string, vendor: string): Printer[] {
   for (const p of profiles.values()) {
     if (p.type !== 'machine' || p.instantiation !== 'true') continue
     const name: string = get(p, 'printer_model') ?? p.name
-    if (printers.has(name) || /copy mode|mirror mode/i.test(p.name)) continue
+    if (printers.has(name) || vendor === 'OrcaArena' || /copy mode|mirror mode/i.test(p.name)) continue
     const outline = points(get(p, 'printable_area'))
     const height = Number(get(p, 'printable_height'))
     if (outline.length < 3 || !height) continue

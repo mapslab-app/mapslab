@@ -6,6 +6,7 @@
   import MapPicker from './MapPicker.svelte'
   import Preview from './Preview.svelte'
   import PrinterPanel from './PrinterPanel.svelte'
+  import { fileInfo } from './saved'
   import { app, currentSettings, plan, saveToUrl } from './state.svelte'
   import { build, export3mf } from './worker'
 
@@ -68,6 +69,7 @@
     try {
       const response = await fetch(
         `https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=${level}&lat=${at[1].toFixed(4)}&lon=${at[0].toFixed(4)}`,
+        { signal: AbortSignal.timeout(5000) },
       )
       const { name } = await response.json()
       if (name) app.place = { name, at, level }
@@ -86,6 +88,7 @@
       const result = await build(settings)
       model = { result, settings: JSON.stringify(settings), origin }
       view = 'model'
+      if (result.coverFailed) message = 'The satellite land cover could not be loaded, so unmapped land stays plain.'
     } catch (error) {
       message = `Could not build the model: ${(error as Error).message}`
     } finally {
@@ -98,13 +101,11 @@
     busy = 'export'
     message = ''
     try {
-      const title = app.label.title.trim() || plan.placeName || `Map ${app.center[1].toFixed(4)}, ${app.center[0].toFixed(4)}`
-      const [lon, lat] = app.center
-      const mapUrl = `https://www.openstreetmap.org/#map=15/${lat.toFixed(5)}/${lon.toFixed(5)}`
-      const file = await export3mf({ title, attribution: model.result.attribution, mapUrl }, dialect, model.origin)
+      const info = fileInfo(app, plan.placeName)
+      const file = await export3mf({ ...info, attribution: model.result.attribution }, dialect, model.origin)
       const link = document.createElement('a')
       link.href = URL.createObjectURL(new Blob([file], { type: 'model/3mf' }))
-      link.download = `${title.replace(/[^\p{L}\p{N}]+/gu, '-')}-${plan.size[0]}mm.3mf`
+      link.download = `${info.title.replace(/[^\p{L}\p{N}]+/gu, '-')}-${plan.size[0]}mm.3mf`
       link.click()
       setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
     } catch (error) {
@@ -117,8 +118,8 @@
 
 <aside>
   <header>
-    <h1>open3Dmap</h1>
-    <p>Pick a piece of the world. Print it.</p>
+    <h1>mapslab</h1>
+    <p>Pick a piece of the world. Print it. <a href="./start/">What is mapslab?</a></p>
   </header>
   <form onsubmit={search}>
     <input type="search" placeholder="Find a place" aria-label="Find a place" bind:value={query} />
@@ -144,6 +145,15 @@
   <PrinterPanel />
   <LayerPanel />
   <LabelPanel />
+
+  <section>
+    <h2>Privacy</h2>
+    <p class="note">
+      Models are built on your device. Place names are looked up at OpenStreetMap's Nominatim, map tiles come from
+      OpenFreeMap and terrain from Mapterhorn. These services see your IP address and the area you look at.
+    </p>
+    <p class="note">The page address and, with the label on, the 3MF contain the location.</p>
+  </section>
 
   <footer>
     {#if message}<p class="warn" role="alert">{message}</p>{/if}
@@ -175,7 +185,16 @@
   {#if model}
     <div class={['pane', { hidden: view !== 'model' }]}>
       <Preview parts={model.result.parts} tools={model.result.tools} printer={plan.printer} fit={plan.fit} origin={model.origin} />
-      <p class="credits">{model.result.attribution.join(' · ')}</p>
+      <p class="credits">
+        <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> ·
+        <a href="https://openmaptiles.org">© OpenMapTiles</a> ·
+        <a href="https://openfreemap.org">OpenFreeMap</a> ·
+        Terrain: <a href="https://mapterhorn.com/attribution">Mapterhorn and its sources</a> ·
+        {#if model.result.attribution.some((a) => a.includes('WorldCover'))}
+          <a href="./landcover/LICENSE.txt">© ESA WorldCover project 2021, contains modified Copernicus Sentinel data</a> ·
+        {/if}
+        <a href="./THIRD_PARTY_NOTICES.txt">Software licenses</a>
+      </p>
     </div>
   {/if}
   <nav>

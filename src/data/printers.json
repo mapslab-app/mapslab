@@ -183,7 +183,6 @@
 {"id":"magicmaker/mm-slb","vendor":"MagicMaker","name":"MM slb","bed":[125,125],"height":160,"nozzles":1},
 {"id":"mellow/m1","vendor":"Mellow","name":"M1","bed":[106,106],"height":100,"nozzles":1},
 {"id":"openeye/openeye-peacock-v2","vendor":"OpenEYE","name":"OpenEYE Peacock V2","bed":[233.5,228],"height":200,"nozzles":1},
-{"id":"orcaarena/orca-arena-x1-carbon","vendor":"OrcaArena","name":"Orca Arena X1 Carbon","bed":[256,256],"height":250,"nozzles":1},
 {"id":"peopoly/peopoly-magneto-x","vendor":"Peopoly","name":"Peopoly Magneto X","bed":[300,400],"height":300,"nozzles":1},
 {"id":"phrozen/phrozen-arco","vendor":"Phrozen","name":"Phrozen Arco","bed":[300,300],"height":300,"nozzles":1},
 {"id":"positron3d/the-positron","vendor":"Positron3D","name":"The Positron","bed":[180,180],"height":165,"nozzles":1},

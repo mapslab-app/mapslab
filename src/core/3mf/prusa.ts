@@ -7,7 +7,7 @@ export function prusaEntries(parts: Part[], info: ModelInfo, center: [number, nu
     yield `<?xml version="1.0" encoding="UTF-8"?>
 <model unit="millimeter" xml:lang="en-US" xmlns="${CORE_NS}" xmlns:slic3rpe="http://schemas.slic3r.org/3mf/2017/06">
  <metadata name="slic3rpe:Version3mf">1</metadata>
-${infoMetadata(info)} <metadata name="Application">open3Dmap</metadata>
+${infoMetadata(info)} <metadata name="Application">mapslab</metadata>
  <resources><object id="1" type="model"><mesh><vertices>
 `
     for (const part of parts) yield* vertexXml(part.mesh)

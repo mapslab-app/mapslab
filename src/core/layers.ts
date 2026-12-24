@@ -1,5 +1,7 @@
 import type { CrossSection, ManifoldToplevel } from 'manifold-3d'
 import type { Building, Features, Ring, Road } from '../sources/source'
+import { COVERS, outline, type CoverGrid } from './cover'
+import { guessRoofs, roofRange, type Roof } from './roofs'
 import { SKINS, type Role, type Skin } from './types'
 
 /** Remembers WASM objects, which are not garbage collected, so they can be freed together. */
@@ -22,7 +24,7 @@ const ROAD_WIDTH: Record<string, number> = {
 const MAX_WIDENING: Record<string, number> = { motorway: 40, trunk: 20, primary: 10, secondary: 6 }
 const STREAM_WIDTH: Record<string, number> = { river: 12, canal: 10, stream: 3 }
 
-export type BuildingBand = { height: number; area: CrossSection }
+export type BuildingBand = { height: number; area: CrossSection; roofs: Roof[] }
 export type Areas = { skins: Record<Skin, CrossSection>; buildings: BuildingBand[] }
 
 export type LayerOptions = {
@@ -36,6 +38,10 @@ export type LayerOptions = {
   /** Building heights are rounded to this step, in mm. */
   heightStep: number
   buildingScale: number
+  /** Guess pitched roofs for small houses, if the print is large enough to show them. */
+  roofs: boolean
+  /** Fills land the map leaves blank. */
+  cover: CoverGrid | null
 }
 
 /** Splits the ground plan into areas that never overlap: buildings first, then the skins in their order. */
@@ -88,13 +94,27 @@ export function layoutAreas(wasm: ManifoldToplevel, arena: Arena, features: Feat
     skins[skin] = tidy(open(free, skin === 'road' ? min.road / 2 : min[skin]))
     taken = keep(taken.add(skins[skin]))
   }
+  if (o.cover) fillBlanks(o.cover)
   return { skins, buildings }
+
+  /** Each outline includes the covers before it, so neighbors meet without a gap. */
+  function fillBlanks({ cols, rows, share }: CoverGrid) {
+    const sum = new Float32Array(cols * rows)
+    for (const cover of COVERS) {
+      if (!o.enabled[cover]) continue
+      share[cover].forEach((v, i) => (sum[i] += v))
+      const blank = minus(inside(area(outline(sum, cols, rows, o.size))), taken)
+      skins[cover] = tidy(open(keep(skins[cover].add(blank)), min[cover]))
+      taken = keep(taken.add(skins[cover]))
+    }
+  }
 
   /** Tallest first; each band excludes the taller ones, so a tower keeps its shape inside a lower block. */
   function bands(): BuildingBand[] {
     const byHeight = Map.groupBy(features.buildings, (b: Building) =>
       Math.max(1, Math.round((b.height * o.mmPerMeter * o.buildingScale) / o.heightStep)),
     )
+    const roofs = o.roofs ? pitched() : undefined
     let taller = none
     const result: BuildingBand[] = []
     for (const [steps, group] of [...byHeight].sort((a, b) => b[0] - a[0])) {
@@ -102,10 +122,23 @@ export function layoutAreas(wasm: ManifoldToplevel, arena: Arena, features: Feat
       const cleaned = open(close(footprint, min.building / 2), min.building)
       const visible = tidy(open(minus(inside(cleaned), taller), min.building / 2))
       if (visible.isEmpty()) continue
-      result.push({ height: steps * o.heightStep, area: visible })
+      result.push({ height: steps * o.heightStep, area: visible, roofs: group.flatMap((b) => roofs?.get(b) ?? []) })
       taller = keep(taller.add(visible))
     }
     return result
+  }
+
+  function pitched() {
+    const { mmPerMeter, buildingScale, heightStep: layerHeight } = o
+    if (o.size[0] / mmPerMeter > roofRange(o.size[0], buildingScale, layerHeight, min.building)) return
+    return guessRoofs(features.buildings, {
+      mmPerMeter, buildingScale, layerHeight, minFeature: min.building,
+      clip: (ring) => {
+        if (!touches(ring, o.size)) return []
+        const within = ring.every(([x, y]) => x > o.rim && x < o.size[0] - o.rim && y > o.rim && y < o.size[1] - o.rim)
+        return within ? [ring] : inside(area([ring])).toPolygons()
+      },
+    })
   }
 }
 

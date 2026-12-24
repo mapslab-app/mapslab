@@ -55,14 +55,14 @@
     })
     map.on('mouseenter', 'frame-fill', () => (map!.getCanvas().style.cursor = 'move'))
     map.on('mouseleave', 'frame-fill', () => (map!.getCanvas().style.cursor = ''))
-    map.on('mousedown', 'frame-fill', (e) => drag(e, 'mousemove', 'mouseup'))
+    map.on('mousedown', 'frame-fill', (e) => drag(e, 'mousemove'))
     map.on('touchstart', 'frame-fill', (e) => {
-      if (e.points.length === 1) drag(e, 'touchmove', 'touchend')
+      if (e.points.length === 1) drag(e, 'touchmove')
     })
     return () => map!.remove()
   })
 
-  function drag(start: MapMouseEvent | MapTouchEvent, move: 'mousemove' | 'touchmove', end: 'mouseup' | 'touchend') {
+  function drag(start: MapMouseEvent | MapTouchEvent, move: 'mousemove' | 'touchmove') {
     start.preventDefault()
     const from = toMercator([start.lngLat.lng, start.lngLat.lat])
     const origin = toMercator(app.center)
@@ -71,7 +71,14 @@
       app.center = fromMercator([origin[0] + to[0] - from[0], origin[1] + to[1] - from[1]])
     }
     map!.on(move, onMove)
-    map!.once(end, () => map!.off(move, onMove))
+    // The pointer may be released outside the map.
+    const ended = new AbortController()
+    for (const end of ['mouseup', 'touchend', 'touchcancel', 'blur']) {
+      window.addEventListener(end, () => {
+        map!.off(move, onMove)
+        ended.abort()
+      }, { signal: ended.signal })
+    }
   }
 </script>
 

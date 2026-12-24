@@ -1,6 +1,6 @@
 export type Rect = [left: number, front: number, right: number, back: number]
 
-/** Facts from the printer maker, in mm, with the origin at the front left of the bed. */
+/** Facts read from slicer profiles by scripts/import-printers.ts, in mm, with the origin at the front left of the bed. */
 export type Printer = {
   id: string
   vendor: string

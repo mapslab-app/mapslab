@@ -6,3 +6,4 @@ tests/fixtures/tiles
 public/THIRD_PARTY_NOTICES.txt
 /result.json
 *.3mf
+.claude

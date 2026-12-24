@@ -1,56 +1,25 @@
 import { fitBed, type Printer } from '../core/bed'
 import type { Settings } from '../core/pipeline'
-import { lineWidthFor } from '../core/printability'
+import { lineWidthFor, minFeature } from '../core/printability'
+import { roofRange } from '../core/roofs'
 import { describePlace } from '../core/label'
 import { hasBuildings, scaleOf, toMercator, EARTH, type Frame } from '../core/project'
 import { ROLES, type Role, type Tool } from '../core/types'
 import list from '../data/printers.json'
+import { readSaved, type Saved } from './saved'
 
 export const printers = list as unknown as Printer[]
-export const NOZZLES = [0.2, 0.4, 0.6, 0.8]
 
 const CUSTOM: Printer = { id: 'custom', vendor: 'Other', name: 'Custom bed', bed: [220, 220], height: 250, nozzles: 1 }
 
-type Layer = { on: boolean; color: string; nozzle: number }
-type Saved = {
-  center: [number, number]; ground: number; rotation: number; printer: string; bed: [number, number]
-  colors: 'multi' | 'single'; shape: 'square' | 'bed'; mm: number | null
-  /** An empty title means: use the name of the place. */
-  label: { on: boolean; title: string; color: string; raise: number }
-  place: {
-    name: string; at: [number, number]
-    /** Set for looked-up names: 10 is a town, 5 a state. Searched names have none and stay. */
-    level?: number
-  } | null
-  layers: Record<Role, Layer>; exaggeration: number; buildingScale: number; layerHeight: number
-}
-
-const layer = (color: string): Layer => ({ on: true, color, nozzle: 0.4 })
-const defaults: Saved = {
-  center: [11.3933, 47.2682], ground: 2000, rotation: 0, printer: 'bbl/bambu-lab-p1s', bed: [220, 220],
-  colors: 'multi', shape: 'square', mm: null,
-  layers: {
-    terrain: layer('#d9cdb4'), water: layer('#3c82c8'), ice: layer('#f2f2f2'), rock: layer('#8f8c88'),
-    forest: layer('#3f6b3a'), grass: layer('#8db56b'),
-    road: layer('#4a4a4a'), building: layer('#f2f2f2'),
-  },
-  label: { on: true, title: '', color: '#4a4a4a', raise: 0.6 }, place: null,
-  exaggeration: 1, buildingScale: 1, layerHeight: 0.2,
-}
-
-/** Early links named a layer here instead of a color. */
-function labelFrom(saved?: Partial<Saved['label']>): Saved['label'] {
-  const label = { ...defaults.label, ...saved }
-  return label.color.startsWith('#') ? label : { ...label, color: defaults.label.color }
-}
-
 function restore(): Saved {
+  let saved: unknown
   try {
-    const saved = JSON.parse(decodeURIComponent(location.hash.slice(1)))
-    return { ...defaults, ...saved, layers: { ...defaults.layers, ...saved.layers }, label: labelFrom(saved.label) }
+    saved = JSON.parse(decodeURIComponent(location.hash.slice(1)))
   } catch {
-    return defaults
+    // No link, or a broken one.
   }
+  return readSaved(saved, printers.map((p) => p.id))
 }
 
 export const app = $state(restore())
@@ -102,6 +71,12 @@ const origin = $derived<[number, number]>([
 ])
 const frame = $derived<Frame>({ center: app.center, rotation: app.rotation, size, groundWidth: app.ground })
 
+/** The widest area where pitched roofs can be printed, or 0 without buildings. */
+const roofLimit = $derived.by(() => {
+  const tool = slots.tools.find((t) => t.id === slots.assign.building)
+  return tool ? roofRange(size[0], app.buildingScale, app.layerHeight, minFeature(tool)) : 0
+})
+
 /** Wide areas are named after their region. */
 const nameLevel = $derived(app.ground <= 40_000 ? 10 : 5)
 
@@ -118,6 +93,7 @@ export const plan = {
   get labelHidden() { return app.label.on && app.label.raise === 0 && slots.label === slots.assign.terrain },
   get nameLevel() { return nameLevel },
   get hasBuildings() { return hasBuildings(frame) },
+  get roofLimit() { return roofLimit },
   get placeName() { return placeName },
   get printer() { return printer },
   get tools() { return slots.tools },
@@ -148,10 +124,12 @@ export function currentSettings(): Settings {
       toolId: slots.label,
       raise: app.label.raise,
     } : null,
+    fillBlanks: app.fillBlanks,
     layerHeight: app.layerHeight,
     base: 2,
     exaggeration: app.exaggeration,
     buildingScale: app.buildingScale,
+    roofs: app.roofs,
     smoothing: 1,
   }) as Settings
 }

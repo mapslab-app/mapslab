@@ -1,0 +1,27 @@
+name: Check
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/cache@v6
+        with:
+          path: tests/fixtures/tiles
+          key: tiles-${{ hashFiles('tests/helpers.ts', 'src/sources/*.ts', 'src/core/project.ts') }}
+          restore-keys: tiles-
+      - run: npm ci
+      - run: npm run check
+      # One file at a time keeps the first download within the map server's limits.
+      - run: npm test -- --no-file-parallelism
+      - run: npm run build

@@ -1,12 +1,16 @@
 {
-  "name": "open3dmap",
+  "name": "mapslab",
   "version": "0.1.0",
+  "description": "Pick a square on the map and print it in color",
   "private": true,
+  "engines": {
+    "node": ">=22.18"
+  },
   "type": "module",
   "license": "Unlicense",
   "scripts": {
     "dev": "vite",
-    "build": "node scripts/notices.ts && vite build",
+    "build": "node scripts/notices.ts && vite build && vite build site --outDir ../dist/start --emptyOutDir",
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "test": "vitest run",
     "test:e2e": "node tests/e2e/flow.ts",
@@ -33,6 +37,7 @@
     "@types/node": "^26.6.12",
     "@types/opentype.js": "^1.3.10",
     "@types/three": "^0.188.0",
+    "meshoptimizer": "^1.3.0",
     "playwright-core": "^1.66.1",
     "sharp": "^0.35.6",
     "svelte-check": "^4.8.2",

@@ -1,3 +1,4 @@
+import type { CoverGrid } from '../core/cover'
 import type { Frame } from '../core/project'
 
 export type Ring = [number, number][]
@@ -22,7 +23,21 @@ export interface HeightSource {
   load(frame: Frame, cols: number, rows: number, signal?: AbortSignal): Promise<HeightGrid>
 }
 
+export interface CoverSource {
+  attribution: string[]
+  /** Returns null where there is no data or the map is too detailed for it. */
+  load(frame: Frame, cols: number, rows: number, signal?: AbortSignal): Promise<CoverGrid | null>
+}
+
 export type GetBytes = (url: string, signal?: AbortSignal) => Promise<Uint8Array | null>
+
+/** Runs `job` for every item, at most `limit` at a time. */
+export async function inParallel<T>(items: T[], limit: number, job: (item: T) => Promise<void>) {
+  const queue = items.values()
+  await Promise.all(Array.from({ length: limit }, async () => {
+    for (const item of queue) await job(item)
+  }))
+}
 
 /** Returns null for a tile that does not exist. */
 export const getBytes: GetBytes = async (url, signal) => {

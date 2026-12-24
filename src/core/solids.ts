@@ -1,6 +1,7 @@
 import type { CrossSection, Manifold, ManifoldToplevel } from 'manifold-3d'
 import type { Lettering } from './label'
 import type { Arena, Areas } from './layers'
+import { gable, ridgePoints, type Roof } from './roofs'
 import { eroded, heightAt, terrainMesh, type Surface } from './terrain'
 import { SKINS, type Mesh, type Role, type Skin } from './types'
 
@@ -42,8 +43,8 @@ export function buildSolids(
     cuts.push(cut)
   }
 
-  const blocks = areas.buildings.flatMap(({ height, area }) =>
-    area.decompose().map((footprint) => block(arena.keep(footprint), height)),
+  const blocks = areas.buildings.flatMap(({ height, area, roofs }) =>
+    area.decompose().flatMap((footprint) => block(arena.keep(footprint), height, roofs)),
   )
   if (blocks.length) {
     solids.building = arena.keep(Manifold.union(blocks))
@@ -53,8 +54,8 @@ export function buildSolids(
   solids.terrain = cuts.length ? arena.keep(land.subtract(arena.keep(Manifold.union(cuts)))) : land
   return solids
 
-  /** Flat roof, base sunk below the lowest ground it touches, both on whole print layers. */
-  function block(footprint: CrossSection, height: number): Manifold {
+  /** Flat top, base sunk below the lowest ground it touches, both on whole print layers. Pitched roofs sit on top. */
+  function block(footprint: CrossSection, height: number, roofs: Roof[]): Manifold[] {
     let low = Infinity
     let high = -Infinity
     for (const ring of footprint.toPolygons()) {
@@ -66,9 +67,18 @@ export function buildSolids(
     }
     const snap = (z: number) => Math.round(z / o.layerHeight) * o.layerHeight
     const bottom = Math.max(o.layerHeight, snap(low - o.embed))
-    const top = snap((low + high) / 2 + height)
-    const prism = arena.keep(footprint.extrude(Math.max(top, snap(high) + o.layerHeight) - bottom))
-    return arena.keep(prism.translate(0, 0, bottom))
+    const top = Math.max(snap((low + high) / 2 + height), snap(high) + o.layerHeight)
+    const column = (z: number) => arena.keep(arena.keep(footprint.extrude(z - bottom)).translate(0, 0, bottom))
+
+    const { min, max } = footprint.bounds()
+    const own = roofs.filter((roof) => {
+      const [x, y] = roof.center
+      return x > min[0] && x < max[0] && y > min[1] && y < max[1]
+        && footprint.windingNumber(ridgePoints(roof)).every(Boolean)
+    })
+    if (!own.length) return [column(top)]
+    const trim = column(top + Math.max(...own.map((r) => r.rise)) + 1)
+    return [column(top), ...own.map((roof) => arena.keep(arena.keep(gable(wasm, roof, bottom, top)).intersect(trim)))]
   }
 }
 

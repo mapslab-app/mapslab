@@ -25,7 +25,7 @@ export function xml(text: string): string {
 export function infoMetadata(info: ModelInfo): string {
   const source = info.mapUrl ? ` Map: ${info.mapUrl}` : ''
   return ` <metadata name="Title">${xml(info.title)}</metadata>
- <metadata name="Description">${xml(`Made with open3Dmap. Data: ${info.attribution.join('; ')}.${source}`)}</metadata>
+ <metadata name="Description">${xml(`Made with mapslab. Data: ${info.attribution.join('; ')}.${source}`)}</metadata>
  <metadata name="Copyright">${xml(info.attribution.join('; '))}</metadata>
 `
 }

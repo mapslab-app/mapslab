@@ -1,8 +1,15 @@
 <script lang="ts">
+  import { BED } from './saved'
   import { app, plan, printers } from './state.svelte'
 
   const vendors = Object.entries(Object.groupBy(printers, (p) => p.vendor))
     .sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b))
+  /** Keeps the last size when the field is empty or out of range. */
+  function setBed(side: 0 | 1, field: HTMLInputElement) {
+    const mm = field.valueAsNumber
+    if (mm >= BED.min && mm <= BED.max) app.bed[side] = mm
+    field.value = String(app.bed[side])
+  }
   function rank(vendor: string) {
     const first = ['Bambu Lab', 'Prusa', 'Snapmaker', 'Creality'].indexOf(vendor)
     return first < 0 ? 99 : first
@@ -21,8 +28,8 @@
   </select>
   {#if app.printer === 'custom'}
     <div class="row">
-      <label>Width <input type="number" min="60" max="1200" bind:value={app.bed[0]} /></label>
-      <label>Depth <input type="number" min="60" max="1200" bind:value={app.bed[1]} /></label>
+      <label>Width <input type="number" {...BED} value={app.bed[0]} onchange={(e) => setBed(0, e.currentTarget)} /></label>
+      <label>Depth <input type="number" {...BED} value={app.bed[1]} onchange={(e) => setBed(1, e.currentTarget)} /></label>
     </div>
   {/if}
   <div class="choice">

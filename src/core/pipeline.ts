@@ -1,6 +1,6 @@
 import type { ManifoldToplevel } from 'manifold-3d'
 import type { Font } from 'opentype.js'
-import type { FeatureSource, HeightSource } from '../sources/source'
+import type { CoverSource, FeatureSource, HeightSource } from '../sources/source'
 import { labelSolid, layoutLabel, type LabelText } from './label'
 import { Arena, layoutAreas } from './layers'
 import { minFeature, swapEstimate } from './printability'
@@ -17,10 +17,14 @@ export type Settings = {
   inlays: Record<Skin, Inlay>
   /** Lettering on the front wall, raised (above 0) or engraved (below 0) by `raise` mm. */
   label: (LabelText & { toolId: number; raise: number }) | null
+  /** Color land the map leaves blank from satellite data, where available. */
+  fillBlanks: boolean
   layerHeight: number
   base: number
   exaggeration: number
   buildingScale: number
+  /** Guess pitched roofs for small houses. */
+  roofs: boolean
   smoothing: number
 }
 
@@ -34,6 +38,8 @@ export type Result = {
   /** Label characters that could not be printed. */
   missing: string
   attribution: string[]
+  /** The satellite land cover could not be loaded, so blank land stayed plain. */
+  coverFailed: boolean
   timings: Record<string, number>
 }
 
@@ -43,7 +49,7 @@ export const NAMES: Record<Role, string> = {
 
 export async function buildModel(
   wasm: ManifoldToplevel,
-  sources: { features: FeatureSource; heights: HeightSource; fonts: () => Promise<Font[]> },
+  sources: { features: FeatureSource; heights: HeightSource; cover: CoverSource; fonts: () => Promise<Font[]> },
   s: Settings,
   signal?: AbortSignal,
 ): Promise<Result> {
@@ -59,9 +65,21 @@ export async function buildModel(
   const tool = (role: Role) => s.tools.find((t) => t.id === (s.assign[role] ?? s.assign.terrain))!
   const cell = Math.max(tool('terrain').lineWidth, Math.max(...frame.size) / 300)
   const [cols, rows] = frame.size.map((mm) => Math.round(mm / cell) + 1)
-  const [features, grid, fonts] = await Promise.all([
+  let coverFailed = false
+  const loadCover = async () => {
+    if (!s.fillBlanks) return null
+    try {
+      return await sources.cover.load(frame, cols, rows, signal)
+    } catch (error) {
+      if (signal?.aborted) throw error
+      coverFailed = true
+      return null
+    }
+  }
+  const [features, grid, cover, fonts] = await Promise.all([
     sources.features.load(frame, signal),
     sources.heights.load(frame, cols, rows, signal),
+    loadCover(),
     s.label ? sources.fonts() : [],
   ])
   lap('download')
@@ -78,6 +96,8 @@ export async function buildModel(
       enabled: perRole((r) => s.assign[r] !== null),
       heightStep: s.layerHeight,
       buildingScale: s.buildingScale,
+      roofs: s.roofs,
+      cover,
     })
     lap('layout')
     const lettering = s.label && layoutLabel(fonts, s.label, frame.size[0])
@@ -103,11 +123,11 @@ export async function buildModel(
       return top
     }, 0)
     return {
-      parts, height, timings,
+      parts, height, timings, coverFailed,
       tools: tools.map((t, i) => ({ ...t, id: i + 1 })),
       missing: lettering?.missing ?? '',
       swaps: swapEstimate(parts, s.layerHeight),
-      attribution: [...sources.features.attribution, ...sources.heights.attribution],
+      attribution: [...sources.features.attribution, ...sources.heights.attribution, ...(cover ? sources.cover.attribution : [])],
     }
   } finally {
     arena.free()

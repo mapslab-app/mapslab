@@ -1,13 +1,16 @@
 import { VectorTile, type VectorTileFeature } from '@mapbox/vector-tile'
 import { PbfReader } from 'pbf'
 import { apply, featureZoom, mercatorToModel, tilesCovering, type Affine, type Frame, type TileId } from '../core/project'
-import { getBytes, type FeatureSource, type Features, type GetBytes, type Ring } from './source'
+import { getBytes, inParallel, type FeatureSource, type Features, type GetBytes, type Ring } from './source'
 
 const GRASS_LANDUSE = new Set(['cemetery', 'pitch', 'zoo', 'playground', 'stadium'])
 /** Everything else that is mapped, such as sand, stays terrain. */
 const LANDCOVER: Record<string, 'ice' | 'rock' | 'forest' | 'grass'> = {
   ice: 'ice', rock: 'rock', wood: 'forest', grass: 'grass', farmland: 'grass', wetland: 'grass',
 }
+
+/** The limit in OpenFreeMap's terms for downloading an area. */
+const PARALLEL = 4
 
 /** Vector tiles in the OpenMapTiles schema. */
 export function openFreeMap(tileJson = 'https://tiles.openfreemap.org/planet', get: GetBytes = getBytes): FeatureSource {
@@ -22,13 +25,11 @@ export function openFreeMap(tileJson = 'https://tiles.openfreemap.org/planet', g
       const features: Features = {
         water: [], ice: [], rock: [], forest: [], grass: [], streams: [], roads: [], buildings: [],
       }
-      await Promise.all(
-        tilesCovering(frame, z).map(async (id) => {
-          const url = template.replace('{z}', id.z).replace('{x}', id.x).replace('{y}', id.y)
-          const bytes = await get(url, signal)
-          if (bytes?.length) readTile(bytes, id, frame, features)
-        }),
-      )
+      await inParallel(tilesCovering(frame, z), PARALLEL, async (id) => {
+        const url = template.replace('{z}', id.z).replace('{x}', id.x).replace('{y}', id.y)
+        const bytes = await get(url, signal)
+        if (bytes?.length) readTile(bytes, id, frame, features)
+      })
       return features
     },
   }

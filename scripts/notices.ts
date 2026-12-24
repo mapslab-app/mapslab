@@ -2,11 +2,29 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-const lock = JSON.parse(readFileSync('package-lock.json', 'utf8')).packages as Record<string, { dev?: boolean; version: string; license?: string }>
+type Locked = { dev?: boolean; version: string; license?: string }
+const lock = JSON.parse(readFileSync('package-lock.json', 'utf8')).packages as Record<string, Locked>
+
+/** Compiled packages keep the licenses of the code inside them in subfolders. */
+const licenseFiles = (path: string) =>
+  readdirSync(path, { recursive: true, encoding: 'utf8' })
+    .filter((f) => !f.includes('node_modules') && /(^|\/)(licen[sc]e|notice|copying)[^/]*$/i.test(f))
+    .map((f) => readFileSync(join(path, f), 'utf8').trim())
+
+const MIT = readFileSync('scripts/mit.txt', 'utf8').trim()
+
+/** Some MIT packages name their license only in package.json. */
+function fallback(path: string, license?: string): string {
+  if (license !== 'MIT') throw new Error(`${path} (${license}) ships no license text; add it by hand`)
+  const { author, repository } = JSON.parse(readFileSync(join(path, 'package.json'), 'utf8'))
+  const source = typeof repository === 'string' ? repository : repository?.url
+  return `Copyright (c) ${typeof author === 'string' ? author : (author?.name ?? 'the authors')}\n${source ?? ''}\n\n${MIT}`
+}
+
 const sections = Object.entries(lock).filter(([path, p]) => path && !p.dev).map(([path, p]) => {
-  const texts = readdirSync(path).filter((f) => /^(licen[sc]e|notice|copying)/i.test(f)).map((f) => readFileSync(join(path, f), 'utf8').trim())
-  if (!texts.length) console.warn(`${path} ships no license file (${p.license})`)
-  return `${path.replace(/^.*node_modules\//, '')} ${p.version} (${p.license ?? 'see below'})\n\n${texts.join('\n\n')}`
+  const texts = licenseFiles(path)
+  const body = texts.length ? texts.join('\n\n') : fallback(path, p.license)
+  return `${path.replace(/^.*node_modules\//, '')} ${p.version} (${p.license})\n\n${body}`
 })
 mkdirSync('public', { recursive: true })
 writeFileSync('public/THIRD_PARTY_NOTICES.txt', sections.join(`\n\n${'-'.repeat(72)}\n\n`) + '\n')

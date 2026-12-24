@@ -15,7 +15,7 @@
     <input type="text" aria-label="Name on the label" maxlength="60"
       placeholder={plan.placeName || 'Name of the place'} bind:value={app.label.title} />
     <label class="slider">
-      <span>Letter relief <output>{relief}</output></span>
+      <span>Letter relief <small>{relief}</small></span>
       <input type="range" min="-1" max="1" step="0.1" bind:value={app.label.raise} />
     </label>
     {#if plan.labelHidden}

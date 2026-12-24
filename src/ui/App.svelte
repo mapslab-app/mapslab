@@ -12,19 +12,26 @@
   import { build, export3mf } from './worker'
 
   let picker: MapPicker
+  let searchField: HTMLInputElement
   let query = $state('')
+  let searching = $state(false)
   let message = $state('')
   let view = $state<'map' | 'model'>('map')
   let busy = $state<'' | 'build' | Dialect>('')
   let model = $state.raw<{ result: Result; settings: string; size: [number, number] }>()
 
   // PrusaSlicer reads part colors from a different place than Bambu Studio and Orca, so one file cannot serve both.
-  const SLICERS: [Dialect, string][] = [['bambu', 'Bambu Studio or Orca'], ['prusa', 'PrusaSlicer']]
+  const SLICERS: [Dialect, string][] = [['bambu', 'Bambu or Orca'], ['prusa', 'PrusaSlicer']]
 
   $effect(() => {
     JSON.stringify(app)
     const timer = setTimeout(saveToUrl, 300)
     return () => clearTimeout(timer)
+  })
+
+  // Whoever moves, turns or resizes the frame wants to see it.
+  $effect(() => {
+    if (plan.frame) view = 'map'
   })
 
   const stale = $derived(model !== undefined && model.settings !== JSON.stringify(currentSettings()))
@@ -40,8 +47,11 @@
 
   async function search(event: SubmitEvent) {
     event.preventDefault()
-    if (!query.trim()) return
+    if (!query.trim() || searching) return
     message = ''
+    searching = true
+    // Closes the keyboard on phones, which would cover the result.
+    searchField.blur()
     try {
       const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(query)}`
       const response = await fetch(url)
@@ -57,6 +67,8 @@
       picker.show(at)
     } catch (error) {
       message = `Search failed: ${(error as Error).message}`
+    } finally {
+      searching = false
     }
   }
 
@@ -120,19 +132,19 @@
     <p>Pick a piece of the world. Print it. <a href="./start/">What is mapslab?</a></p>
   </header>
   <form onsubmit={search}>
-    <input type="search" placeholder="Find a place" aria-label="Find a place" bind:value={query} />
-    <button>Go</button>
+    <input type="search" enterkeyhint="search" placeholder="Find a place" aria-label="Find a place" bind:value={query} bind:this={searchField} />
+    <button disabled={searching}>{searching ? '…' : 'Go'}</button>
   </form>
 
   <section>
     <h2>Area</h2>
     <label class="slider">
-      <span>Ground width <output>{(app.ground / 1000).toFixed(1)} km</output></span>
+      <span>Ground width <small>{(app.ground / 1000).toFixed(1)} km</small></span>
       <input type="range" min="0" max="1" step="0.005" value={toSlider(app.ground)}
         oninput={(e) => (app.ground = fromSlider(e.currentTarget.valueAsNumber))} />
     </label>
     <label class="slider">
-      <span>Rotation <output>{app.rotation}°</output></span>
+      <span>Rotation <small>{app.rotation}°</small></span>
       <input type="range" min="-45" max="45" bind:value={app.rotation} />
     </label>
     <p class="note">Scale 1:{plan.scale.toLocaleString('en')}. Drag the frame on the map to move it.</p>
@@ -144,32 +156,40 @@
   <LayerPanel />
   <LabelPanel />
 
-  <section>
-    <h2>Privacy</h2>
-    <p class="note">
-      Models are built on your device. Place names are looked up at OpenStreetMap's Nominatim, map tiles come from
-      OpenFreeMap and terrain from Mapterhorn. These services see your IP address and the area you look at.
+  <section class="small-print">
+    <p>
+      Map data: <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>,
+      <a href="https://openmaptiles.org">© OpenMapTiles</a>, <a href="https://openfreemap.org">OpenFreeMap</a>.
+      Terrain: <a href="https://mapterhorn.com/attribution">Mapterhorn and its sources</a>.
+      Land cover in the Alps: <a href="./landcover/LICENSE.txt">© ESA WorldCover project 2021, contains modified Copernicus Sentinel data</a>.
+      <a href="./THIRD_PARTY_NOTICES.txt">Software licenses</a>.
     </p>
-    <p class="note">The page address and, with the label on, the 3MF contain the location.</p>
+    <p>
+      Privacy: models are built on your device. OpenFreeMap, Mapterhorn and OpenStreetMap's place search see your IP
+      address and the area you look at. The page address and, with the label on, the 3MF contain the location.
+    </p>
   </section>
 
   <footer>
     {#if message}<p class="warn" role="alert">{message}</p>{/if}
     {#if model && !stale}
       {const tools = $derived(model.result.tools)}
-      <p class="note">
-        {model.result.height.toFixed(1)} mm tall{#if model.result.swaps}, up to {model.result.swaps} filament changes{/if}.
-      </p>
-      <ol class="slots" aria-label="Filament slots">
-        {#each tools as tool (tool.id)}
-          <li><i style:background={tool.color}></i>{tool.id}. {model.result.parts.filter((p) => p.toolId === tool.id).map((p) => p.name).join(', ')}</li>
-        {/each}
-      </ol>
-      {#if tools.length > 4}<p class="note">Too many filaments? Layers with the same color share one.</p>{/if}
+      <details open={innerWidth > 760}>
+        <summary>{model.result.height.toFixed(1)} mm tall, {tools.length} filament{tools.length > 1 ? 's' : ''}{#if model.result.swaps}, up to {model.result.swaps} changes{/if}</summary>
+        <ol class="slots" aria-label="Filament slots">
+          {#each tools as tool (tool.id)}
+            <li><i style:background={tool.color}></i>{tool.id}. {model.result.parts.filter((p) => p.toolId === tool.id).map((p) => p.name).join(', ')}</li>
+          {/each}
+        </ol>
+        {#if tools.length > 4}<p class="note">Too many filaments? Layers with the same color share one.</p>{/if}
+      </details>
       {#if model.result.missing}<p class="warn">The label font lacks: {model.result.missing}. Type the name in Latin letters.</p>{/if}
-      {#each SLICERS as [dialect, name] (dialect)}
-        <button class="main" disabled={!!busy} onclick={() => download(dialect)}>{busy === dialect ? 'Writing file…' : `Download for ${name}`}</button>
-      {/each}
+      <div class="downloads">
+        <span>Download 3MF for</span>
+        {#each SLICERS as [dialect, name] (dialect)}
+          <button class="main" aria-label="Download for {name}" disabled={!!busy} onclick={() => download(dialect)}>{busy === dialect ? 'Writing…' : name}</button>
+        {/each}
+      </div>
     {:else}
       <button class="main" disabled={!!busy} onclick={run}>
         {busy === 'build' ? 'Building model…' : stale ? 'Rebuild model' : 'Build model'}
@@ -183,16 +203,7 @@
   {#if model}
     <div class={['pane', { hidden: view !== 'model' }]}>
       <Preview parts={model.result.parts} tools={model.result.tools} size={model.size} />
-      <p class="credits">
-        <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> ·
-        <a href="https://openmaptiles.org">© OpenMapTiles</a> ·
-        <a href="https://openfreemap.org">OpenFreeMap</a> ·
-        Terrain: <a href="https://mapterhorn.com/attribution">Mapterhorn and its sources</a> ·
-        {#if model.result.attribution.some((a) => a.includes('WorldCover'))}
-          <a href="./landcover/LICENSE.txt">© ESA WorldCover project 2021, contains modified Copernicus Sentinel data</a> ·
-        {/if}
-        <a href="./THIRD_PARTY_NOTICES.txt">Software licenses</a>
-      </p>
+      <p class="credits"><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a></p>
     </div>
   {/if}
   <nav>

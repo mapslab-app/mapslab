@@ -44,7 +44,8 @@
       style: 'https://tiles.openfreemap.org/styles/liberty',
       center: app.center,
       zoom: zoomFor(app.center[1]),
-      attributionControl: { compact: false },
+      // Folds up by itself on small screens.
+      attributionControl: {},
     })
     map.addControl(new NavigationControl(), 'top-right')
     map.on('load', () => {

@@ -47,14 +47,14 @@
   {/if}
   {#if app.colors === 'multi'}
     <label><input type="checkbox" bind:checked={app.mixedNozzles} /> Different nozzles per layer</label>
-    {#if mixed}<p class="note">Experimental, for printers with several nozzles. Set the matching nozzle for each filament in your slicer.</p>{/if}
+    {#if mixed}<p class="note">Set the same nozzles in your slicer.</p>{/if}
   {/if}
   <label class="slider">
-    <span>Terrain height <output>{app.exaggeration}×</output></span>
+    <span>Terrain height <small>{app.exaggeration}×</small></span>
     <input type="range" min="0.5" max="5" step="0.5" bind:value={app.exaggeration} />
   </label>
   <label class="slider">
-    <span>Building height <output>{app.buildingScale}×</output></span>
+    <span>Building height <small>{app.buildingScale}×</small></span>
     <input type="range" min="0.5" max="3" step="0.25" bind:value={app.buildingScale} />
   </label>
   {#if app.layers.building.on}

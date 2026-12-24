@@ -22,7 +22,7 @@ npm run dev
 ![Choosing the area](docs/map.jpg)
 
 1. **Find a place** and drag the frame over it. It covers 300 m to 100 km.
-2. **Set the size** in millimeters, square or rectangular. The app lists the largest sizes for common printers, with room for the prime tower.
+2. **Set the size** in millimeters, square or rectangular. Check that it fits your bed, see [Print bed sizes](#print-bed-sizes).
 3. **Pick a color per layer.** Layers with the same color share a filament, so four slots are enough if you double up. With a single filament, water and streets become relief.
 4. **Build and download.** Open the 3MF in your slicer and set the filament colors there, because the file does not store them. Slice with 0.2 mm layers; all heights are rounded to that.
 
@@ -40,6 +40,18 @@ There are two downloads, because Bambu Studio and Orca read part colors from a d
 | Bambu Studio 2.8.2 | Slices from the command line with P1S settings, every part on its filament |
 | OrcaSlicer 2.3.2-rc2 | Untested. Its command line crashes on every file |
 | Others, such as Cura | Untested. Expect to assign the colors yourself |
+
+## Print bed sizes
+
+The largest squares that fit, in mm. With several colors, this leaves room for the prime tower.
+
+| Printer | Several colors | One color |
+|---|---|---|
+| Bambu Lab P1S, X1 | 208 | 234 |
+| Bambu Lab A1 | 208 | 250 |
+| Bambu Lab A1 mini | 132 | 174 |
+| Bambu Lab H2D | 264 | 306 |
+| Prusa MK4 | 202 | 204 |
 
 ## Limits
 

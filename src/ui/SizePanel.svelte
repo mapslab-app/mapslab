@@ -24,12 +24,4 @@
     mm
     <label><input type="checkbox" bind:checked={() => app.square, setSquare} /> Square</label>
   </div>
-  <p class="note">
-    {#if plan.tools.length > 1}
-      Largest squares in several colors, with room for the prime tower: Bambu P1S, X1 and A1 208 mm, H2D 264 mm,
-      A1 mini 132 mm, Prusa MK4 202 mm.
-    {:else}
-      Largest squares in one color: Bambu P1S and X1 234 mm, A1 250 mm, H2D 306 mm, A1 mini 174 mm, Prusa MK4 204 mm.
-    {/if}
-  </p>
 </section>

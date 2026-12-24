@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { Arena } from '../src/core/layers'
-import { describePlace, labelSolid, layoutLabel } from '../src/core/label'
+import { describeHeights, describePlace, labelSolid, layoutLabel } from '../src/core/label'
 import { fonts, manifold } from './helpers'
 
 const detail = describePlace([-73.985, 40.7484], 9615)
@@ -9,16 +9,40 @@ it('writes coordinates with their hemisphere', () => {
   expect(detail).toBe('40.7484° N  73.9850° W   1:9,615')
 })
 
+it('writes the height range above sea level', () => {
+  expect(describeHeights(new Float32Array([700, 520.6, 965.2]), 'm')).toBe('521-965 m')
+  expect(describeHeights(new Float32Array([-0.3, 42]), 'm')).toBe('0-42 m')
+  expect(describeHeights(new Float32Array([-3.6, 12]), 'm')).toBe('-4 to 12 m')
+  expect(describeHeights(new Float32Array([521, 965]), 'ft')).toBe('1709-3166 ft')
+  expect(describeHeights(new Float32Array([5, 5.2]), 'm')).toBe('5 m')
+})
+
+it('sets the heights smaller, behind the title and clear of the coordinates', () => {
+  const span = (text: { title: string; detail: string; heights?: string }) => {
+    const points = layoutLabel(fonts, text, 208).rings.flat()
+    const [xs, ys] = [points.map((p) => p[0]), points.map((p) => p[1])]
+    return { left: Math.min(...xs), right: Math.max(...xs), top: Math.max(...ys) }
+  }
+  const title = span({ title: 'Innsbruck', detail: '' })
+  const both = span({ title: 'Innsbruck', detail: '', heights: '521-965 m' })
+  const heights = span({ title: '', detail: '', heights: '521-965 m' })
+  expect(both.right).toBeGreaterThan(title.right + heights.right - heights.left)
+  expect(heights.top).toBeLessThan(title.top)
+  expect(both.right).toBeLessThan(208 - 5 - (span({ title: '', detail }).right - 5))
+})
+
 it('keeps the lettering on the wall at any width', () => {
   for (const width of [60, 120, 208, 400]) {
     for (const title of ['Innsbruck', 'Łódź', 'Αθήνα', 'Москва', 'Llanfairpwllgwyngyllgogerychwyrndrobwllllantysiliogogogoch', '']) {
-      const { rings, band, missing } = layoutLabel(fonts, { title, detail }, width)
-      expect(missing).toBe('')
-      const points = rings.flat()
-      expect(Math.min(...points.map((p) => p[0]))).toBeGreaterThan(4)
-      expect(Math.max(...points.map((p) => p[0]))).toBeLessThan(width - 4)
-      expect(Math.min(...points.map((p) => p[1]))).toBeGreaterThan(0)
-      expect(Math.max(...points.map((p) => p[1]))).toBeLessThan(band)
+      for (const heights of ['', '521-965 m', '-1411 to 29032 ft']) {
+        const { rings, band, missing } = layoutLabel(fonts, { title, detail, heights }, width)
+        expect(missing).toBe('')
+        const points = rings.flat()
+        expect(Math.min(...points.map((p) => p[0]))).toBeGreaterThan(4)
+        expect(Math.max(...points.map((p) => p[0]))).toBeLessThan(width - 4)
+        expect(Math.min(...points.map((p) => p[1]))).toBeGreaterThan(0)
+        expect(Math.max(...points.map((p) => p[1]))).toBeLessThan(band)
+      }
     }
   }
 })

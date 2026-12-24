@@ -1,3 +1,4 @@
+import type { Unit } from '../core/label'
 import { ROLES, type Role } from '../core/types'
 
 export const NOZZLES = [0.2, 0.4, 0.6, 0.8]
@@ -13,7 +14,7 @@ export type Saved = {
   /** Each layer has its own nozzle size. When off, all use the one of the terrain. */
   mixedNozzles: boolean
   /** An empty title means: use the name of the place. */
-  label: { on: boolean; title: string; color: string; raise: number }
+  label: { on: boolean; title: string; heights: boolean; unit: Unit; color: string; raise: number }
   place: {
     name: string; at: [number, number]
     /** Set for looked-up names: 10 is a town, 5 a state. Searched names have none and stay. */
@@ -33,7 +34,7 @@ export const defaults: Saved = {
     forest: layer('#3f6b3a'), grass: layer('#8db56b'),
     road: layer('#4a4a4a'), building: layer('#f2f2f2'),
   },
-  label: { on: true, title: '', color: '#4a4a4a', raise: 0.6 }, place: null,
+  label: { on: true, title: '', heights: false, unit: 'm', color: '#4a4a4a', raise: 0.6 }, place: null,
   exaggeration: 1, buildingScale: 1, layerHeight: 0.2, fillBlanks: true, roofs: true,
 }
 
@@ -72,6 +73,8 @@ export function readSaved(input: unknown): Saved {
     label: {
       on: flag(label.on, d.label.on),
       title: text(label.title, 60),
+      heights: flag(label.heights, d.label.heights),
+      unit: oneOf(label.unit, ['m', 'ft'], d.label.unit),
       color: color(label.color, d.label.color),
       raise: number(label.raise, -1, 1, d.label.raise),
     },

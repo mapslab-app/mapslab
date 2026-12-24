@@ -70,7 +70,7 @@ export function settings(center: [number, number], groundWidth: number, mm = 180
     tools: colors.map((color, i) => ({ id: i + 1, nozzle: 0.4, lineWidth: 0.42, color })),
     assign: { terrain: 1, water: 2, grass: 3, road: 4, building: 5, ice: 5, rock: 6, forest: 7 },
     inlays: { water: { depth: 0.8, raise: -0.4 }, road: skin, ice: skin, rock: skin, forest: skin, grass: skin },
-    label: { title: 'Test', detail: describePlace(center, scaleOf(frame)), toolId: 1, raise: 0.6 },
+    label: { title: 'Test', detail: describePlace(center, scaleOf(frame)), heights: 'm', toolId: 1, raise: 0.6 },
     fillBlanks: true, roofs: false, layerHeight: 0.2, base: 2, exaggeration: 1, buildingScale: 1, smoothing: 1,
     ...over,
   }

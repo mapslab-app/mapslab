@@ -26,7 +26,7 @@ npm run dev
 3. **Pick a color per layer.** Layers with the same color share a filament, so four slots are enough if you double up. With a single filament, water and streets become relief.
 4. **Build and download.** Open the 3MF in your slicer and set the filament colors there, because the file does not store them. Slice with 0.2 mm layers; all heights are rounded to that.
 
-The front wall carries the name, coordinates and scale. Raise the letters, engrave them, or turn them off.
+The front wall carries the name, coordinates and scale, and if you like the lowest and highest point above sea level, in meters or feet. Raise the letters, engrave them, or turn them off.
 
 Start small. A 60 mm tile shows how your colors and streets come out before you commit to a full bed, and mountain models can need several hundred filament changes. The app estimates the number before you download.
 

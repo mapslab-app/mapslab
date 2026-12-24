@@ -7,7 +7,7 @@ import { defaults, fileInfo, readSaved } from '../src/ui/saved'
 
 it('reads its own links back unchanged', () => {
   const mine = { ...defaults, center: [-73.9, 40.7], ground: 20_000, size: [120, 80], square: false, mixedNozzles: true,
-    place: { name: 'Manhattan', at: [-73.9, 40.7], level: 10 }, label: { on: false, title: 'Mine', color: '#c8431d', raise: -0.4 } }
+    place: { name: 'Manhattan', at: [-73.9, 40.7], level: 10 }, label: { on: false, title: 'Mine', heights: true, unit: 'ft', color: '#c8431d', raise: -0.4 } }
   expect(readSaved(JSON.parse(JSON.stringify(mine)))).toEqual(mine)
 })
 
@@ -15,7 +15,7 @@ it('replaces everything a hostile link gets wrong', () => {
   for (const bad of [null, 7, 'x', [], {}]) expect(readSaved(bad)).toEqual(defaults)
   const hostile = {
     center: ['x', 1], ground: -5, rotation: 1e9, size: [0, 1e9], square: 'no', colors: 'url(x)', mixedNozzles: 1, mm: 'wide',
-    label: { on: 'yes', title: 5, color: 'url(http://example.com/)', raise: null }, place: { name: 'x', at: [999, 0] },
+    label: { on: 'yes', title: 5, heights: 'yes', unit: 'mi', color: 'url(http://example.com/)', raise: null }, place: { name: 'x', at: [999, 0] },
     layers: { terrain: { color: 'url(http://example.com/)', nozzle: 9, on: 1 }, water: null, extra: { color: 'red' } },
     exaggeration: NaN, buildingScale: '2', layerHeight: 0, fillBlanks: 0, roofs: 'no', __proto__: { a: 1 },
   }

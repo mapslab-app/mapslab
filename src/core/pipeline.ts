@@ -1,7 +1,7 @@
 import type { ManifoldToplevel } from 'manifold-3d'
 import type { Font } from 'opentype.js'
 import type { CoverSource, FeatureSource, HeightSource } from '../sources/source'
-import { labelSolid, layoutLabel, type LabelText } from './label'
+import { describeHeights, labelSolid, layoutLabel, type LabelText, type Unit } from './label'
 import { Arena, layoutAreas } from './layers'
 import { minFeature, swapEstimate } from './printability'
 import { mmPerMeter, type Frame } from './project'
@@ -15,8 +15,8 @@ export type Settings = {
   /** Tool id per role, or null when the layer is off. Terrain is always on. */
   assign: Record<Role, number | null>
   inlays: Record<Skin, Inlay>
-  /** Lettering on the front wall, raised (above 0) or engraved (below 0) by `raise` mm. */
-  label: (LabelText & { toolId: number; raise: number }) | null
+  /** Lettering on the front wall, raised (above 0) or engraved (below 0) by `raise` mm. `heights` adds the height range. */
+  label: (Omit<LabelText, 'heights'> & { heights: Unit | null; toolId: number; raise: number }) | null
   /** Color land the map leaves blank from satellite data, where available. */
   fillBlanks: boolean
   layerHeight: number
@@ -100,7 +100,9 @@ export async function buildModel(
       cover,
     })
     lap('layout')
-    const lettering = s.label && layoutLabel(fonts, s.label, frame.size[0])
+    const lettering = s.label && layoutLabel(
+      fonts, { ...s.label, heights: s.label.heights ? describeHeights(grid.meters, s.label.heights) : '' }, frame.size[0],
+    )
     const base = Math.ceil(Math.max(s.base, lettering?.band ?? 0) / s.layerHeight) * s.layerHeight
     const label = s.label && lettering?.rings.length ? labelSolid(wasm, arena, lettering.rings, s.label.raise) : null
     const ground = surface(grid, frame.size, {

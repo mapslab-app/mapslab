@@ -10,10 +10,14 @@ const TITLE = 4.6
 const DETAIL = 2.9
 const SIDE = 5
 const GAP = 8
+/** Size of the heights and the space before them, relative to the title. */
+const HEIGHTS = 0.7
+const SPACE = 0.7
 const FOOT = 1.6
 const HEAD = 1.5
 
-export type LabelText = { title: string; detail: string }
+export type Unit = 'm' | 'ft'
+export type LabelText = { title: string; detail: string; /** Set smaller, right behind the title. */ heights?: string }
 export type LabelLayout = {
   rings: Ring[]
   /** Wall height the lettering needs, in mm. */
@@ -23,20 +27,23 @@ export type LabelLayout = {
 }
 
 /** Sets the text as outlines on the front wall: x runs along the wall, y is height above the bed. */
-export function layoutLabel(fonts: Font[], { title, detail }: LabelText, width: number): LabelLayout {
+export function layoutLabel(fonts: Font[], { title, detail, heights = '' }: LabelText, width: number): LabelLayout {
   const room = width - 2 * SIDE
   const missing = new Set<string>()
-  const natural = { title: measure(title), detail: measure(detail) }
+  const heightsAt = title && heights ? measure(title) + SPACE : 0
+  const natural = { title: heights ? heightsAt + measure(heights) * HEIGHTS : measure(title), detail: measure(detail) }
+  const heading = (cap: number, baseline: number) =>
+    [...set(title, cap, SIDE, baseline), ...set(heights, cap * HEIGHTS, SIDE + heightsAt * cap, baseline)]
 
   if (natural.title * TITLE + natural.detail * DETAIL + GAP <= room) {
     const right = width - SIDE - natural.detail * DETAIL
-    const rings = [...set(title, TITLE, SIDE, FOOT), ...set(detail, DETAIL, title ? right : SIDE, FOOT)]
+    const rings = [...heading(TITLE, FOOT), ...set(detail, DETAIL, title || heights ? right : SIDE, FOOT)]
     return { rings, band: FOOT + TITLE + HEAD, missing: [...missing].join('') }
   }
   const titleCap = Math.min(TITLE, room / natural.title)
   const detailCap = Math.min(DETAIL, room / natural.detail)
   const upper = FOOT + detailCap + 0.5 * titleCap
-  const rings = [...set(detail, detailCap, SIDE, FOOT), ...set(title, titleCap, SIDE, upper)]
+  const rings = [...set(detail, detailCap, SIDE, FOOT), ...heading(titleCap, upper)]
   return { rings, band: upper + titleCap + HEAD, missing: [...missing].join('') }
 
   function* glyphs(text: string) {
@@ -116,6 +123,20 @@ export function labelSolid(wasm: ManifoldToplevel, arena: Arena, rings: Ring[], 
   const back = Math.max(0, -raise) + BACKING
   // The cut starts in front of the wall, so no film of zero thickness is left on it.
   return { solid: slab(-raise, back), cut: slab(-2, back) }
+}
+
+/** Lowest and highest point above sea level, for example: 521-965 m */
+export function describeHeights(meters: Float32Array, unit: Unit): string {
+  let [low, high] = [Infinity, -Infinity]
+  for (const m of meters) {
+    low = Math.min(low, m)
+    high = Math.max(high, m)
+  }
+  const perMeter = unit === 'ft' ? 1 / 0.3048 : 1
+  // Adding 0 turns -0 into 0.
+  const [from, to] = [Math.round(low * perMeter) + 0, Math.round(high * perMeter) + 0]
+  if (from === to) return `${from} ${unit}`
+  return from < 0 ? `${from} to ${to} ${unit}` : `${from}-${to} ${unit}`
 }
 
 /** For example: 47.2682° N  11.3933° E   1:9,615 */

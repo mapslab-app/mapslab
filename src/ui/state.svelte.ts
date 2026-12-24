@@ -93,6 +93,7 @@ export function currentSettings(): Settings {
     label: slots.label !== null ? {
       title: app.label.title.trim() || placeName,
       detail: describePlace(app.center, scaleOf(frame)),
+      heights: app.label.heights ? app.label.unit : null,
       toolId: slots.label,
       raise: app.label.raise,
     } : null,

@@ -2,7 +2,8 @@ import { expect, it } from 'vitest'
 import { FEATURE } from '../src/core/fine'
 import { Arena, layoutAreas } from '../src/core/layers'
 import { guessRoofs, roofRange, type Roof } from '../src/core/roofs'
-import { buildSolids, solidOf } from '../src/core/solids'
+import { solidOf } from '../src/core/blocks'
+import { buildSolids } from '../src/core/solids'
 import { ROLES, type Role } from '../src/core/types'
 import type { Building, Ring } from '../src/sources/source'
 import { manifold } from './helpers'
@@ -33,7 +34,7 @@ async function solid(buildings: Building[], roofs: boolean) {
     buildingScale: 1, roofs, cover: null, detailed: null, bridges: false,
   })
   const ground = { cols: 21, rows: 21, size: [200, 200] as [number, number], z: new Float32Array(441).fill(2) }
-  const { building: mesh } = buildSolids(wasm, arena, ground, areas, null, { buildings: [], bridges: [] }, {
+  const { building: mesh } = await buildSolids(wasm, arena, ground, areas, null, { buildings: [], bridges: [] }, {
     inlays: all({ depth: 0.6, raise: 0 }), embed: 0.6,
   })
   const building = arena.keep(solidOf(wasm, mesh!))

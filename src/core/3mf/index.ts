@@ -1,6 +1,6 @@
 import type { ManifoldToplevel } from 'manifold-3d'
 import { Arena } from '../layers'
-import { solidOf, toMesh } from '../solids'
+import { solidOf, toMesh } from '../blocks'
 import type { Mesh, ModelInfo, Part } from '../types'
 import { modelEntries } from './model'
 import { pack } from './package'

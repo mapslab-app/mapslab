@@ -8,7 +8,8 @@ import { gridStep, RIM } from './fine'
 import { describeHeights, labelDepth, labelSolid, layoutLabel, type LabelText, type Unit } from './label'
 import { Arena, layoutAreas } from './layers'
 import { mmPerMeter, type Frame } from './project'
-import { buildSolids, toMesh, type Inlay } from './solids'
+import { toMesh, type BuildBlocks } from './blocks'
+import { buildSolids, type Inlay } from './solids'
 import { gridSize, surface } from './terrain'
 import { ROLES, type Part, type Role, type Skin } from './types'
 
@@ -59,6 +60,7 @@ export async function buildModel(
   sources: { features: FeatureSource; heights: HeightSource; cover: CoverSource; details?: DetailSource; fonts: () => Promise<Font[]> },
   s: Settings,
   signal?: AbortSignal,
+  blocks?: BuildBlocks,
 ): Promise<Result> {
   const timings: Record<string, number> = {}
   let mark = performance.now()
@@ -134,9 +136,9 @@ export async function buildModel(
     lap('layout')
     const bridges = bridgeDecks(wasm, arena, areas.bridges, ground, { mmPerMeter: k * s.exaggeration, raise, embed: EMBED })
     const label = s.label && lettering?.rings.length ? labelSolid(wasm, arena, lettering.rings, s.label.raise) : null
-    const solids = buildSolids(wasm, arena, ground, areas, label, { buildings: detailed?.solids ?? [], bridges, floating: !!details?.parts.length }, {
+    const solids = await buildSolids(wasm, arena, ground, areas, label, { buildings: detailed?.solids ?? [], bridges, floating: !!details?.parts.length }, {
       inlays: s.inlays, embed: EMBED, tiled: s.colors.roof !== null, flat: s.colors.flat !== null,
-    })
+    }, blocks)
     const parts = ROLES.flatMap((role): Part[] => {
       const mesh = solids[role]
       if (!mesh?.indices.length) return []

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { solidOf } from '../src/core/solids'
+import { solidOf } from '../src/core/blocks'
 import { eroded, gridSize, terrainMesh } from '../src/core/terrain'
 import { manifold } from './helpers'
 

@@ -73,6 +73,7 @@ The largest squares that fit, in mm. With several colors, this leaves room for t
 | Load map, terrain and land cover | `src/sources` |
 | Split the ground into areas that never overlap | `src/core/layers.ts` |
 | Turn them into closed solids with [Manifold](https://github.com/elalish/manifold) | `src/core/solids.ts` |
+| Build surveyed city blocks side by side in workers | `src/core/blocks.ts`, `src/core/crew.ts` |
 | Write the 3MF | `src/core/3mf` |
 
 Apart from the worker file, `src/core` has no browser code, so it also runs in Node.

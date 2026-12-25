@@ -135,10 +135,10 @@
     }
   }
 
-  const DETAIL_CREDITS: Record<string, string> = {
-    swissBUILDINGS3D: 'https://www.swisstopo.admin.ch/en/landscape-model-swissbuildings3d-3-0-beta',
-    '3DBAG': 'https://docs.3dbag.nl/en/copyright/',
-    Overture: 'https://docs.overturemaps.org/attribution/',
+  const DETAIL_CREDITS: Record<string, { text: string; url: string }> = {
+    swissBUILDINGS3D: { text: '©swisstopo', url: 'https://www.swisstopo.admin.ch/en/landscape-model-swissbuildings3d-3-0-beta' },
+    '3DBAG': { text: '© 3DBAG by tudelft3d and 3DGI', url: 'https://docs.3dbag.nl/en/copyright/' },
+    Overture: { text: 'Overture Maps Foundation', url: 'https://docs.overturemaps.org/attribution/' },
   }
 </script>
 
@@ -182,8 +182,9 @@
       Map data: <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>,
       <a href="https://openmaptiles.org">© OpenMapTiles</a>, <a href="https://openfreemap.org">OpenFreeMap</a>.
       Terrain: <a href="https://mapterhorn.com/attribution">© Mapterhorn and its sources</a>.
-      Building shapes: ©swisstopo, <a href="https://docs.3dbag.nl/en/copyright/">© 3DBAG by tudelft3d and 3DGI</a> (CC BY 4.0),
-      <a href="https://docs.overturemaps.org/attribution/">Overture Maps Foundation</a> (ODbL).
+      Building shapes, simplified: <a href="https://www.swisstopo.admin.ch/en/landscape-model-swissbuildings3d-3-0-beta">©swisstopo</a>,
+      <a href="https://docs.3dbag.nl/en/copyright/">© 3DBAG by tudelft3d and 3DGI</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>),
+      <a href="https://docs.overturemaps.org/attribution/">© OpenStreetMap contributors, Overture Maps Foundation and its sources</a> (ODbL).
       Land cover in the Alps: <a href="./landcover/LICENSE.txt">© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium</a>
       (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>).
       <a href="./THIRD_PARTY_NOTICES.txt">Software licenses</a>.
@@ -236,7 +237,7 @@
         <a href="https://openmaptiles.org">© OpenMapTiles</a> ·
         <a href="https://openfreemap.org">OpenFreeMap</a> ·
         <a href="https://mapterhorn.com/attribution">© Mapterhorn</a>{#if model.result.detail} ·
-          <a href={DETAIL_CREDITS[model.result.detail]}>© {model.result.detail === 'swissBUILDINGS3D' ? 'swisstopo' : model.result.detail}</a>{/if}{#if model.result.attribution.some((a) => a.includes('ESA WorldCover'))} ·
+          <a href={DETAIL_CREDITS[model.result.detail].url}>{DETAIL_CREDITS[model.result.detail].text}</a>{/if}{#if model.result.attribution.some((a) => a.includes('ESA WorldCover'))} ·
         <a href="./landcover/LICENSE.txt">© ESA WorldCover (CC BY 4.0)</a>{/if}
       </p>
     </div>

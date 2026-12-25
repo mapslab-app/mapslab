@@ -92,9 +92,9 @@ The original source code is released under the [Unlicense](LICENSE): do what you
 The Unlicense does not cover third-party data or the sample models, renders and screenshots checked into `public/landcover/`, `site/public/models/`, `site/src/img/` and `docs/`. Map data belongs to its makers. Keep these credits when you share a model:
 
 - © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL), through [OpenFreeMap](https://openfreemap.org) and © [OpenMapTiles](https://openmaptiles.org)
-- Buildings in Switzerland: ©swisstopo, [swissBUILDINGS3D](https://www.swisstopo.admin.ch/en/landscape-model-swissbuildings3d-3-0-beta)
-- Buildings in the Netherlands: © [3DBAG](https://docs.3dbag.nl/en/copyright/) by tudelft3d and 3DGI, CC BY 4.0
-- Building parts elsewhere: © OpenStreetMap contributors, [Overture Maps Foundation](https://docs.overturemaps.org/attribution/) (ODbL)
+- Buildings in Switzerland: ©swisstopo, [swissBUILDINGS3D](https://www.swisstopo.admin.ch/en/landscape-model-swissbuildings3d-3-0-beta), simplified
+- Buildings in the Netherlands: © [3DBAG](https://docs.3dbag.nl/en/copyright/) by tudelft3d and 3DGI, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), simplified
+- Building parts elsewhere: © OpenStreetMap contributors, [Overture Maps Foundation and its sources](https://docs.overturemaps.org/attribution/) (ODbL), simplified
 - Terrain: [© Mapterhorn and its sources](https://mapterhorn.com/attribution)
 - Land cover in the Alps: © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), [reduced and regrouped](public/landcover/LICENSE.txt)
 

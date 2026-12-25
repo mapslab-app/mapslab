@@ -39,7 +39,7 @@ const SURVEYS: Survey[] = [
   },
   {
     name: '3DBAG', datum: 'ellipsoid',
-    attribution: ['Buildings: © 3DBAG by tudelft3d and 3DGI, simplified (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/)'],
+    attribution: ['Buildings: © 3DBAG by tudelft3d and 3DGI, simplified (https://docs.3dbag.nl/en/copyright/, CC BY 4.0, https://creativecommons.org/licenses/by/4.0/)'],
     url: 'https://data.3dbag.nl/latest/cesium3dtiles/lod22/tileset.json', box: [3.3, 50.75, 7.25, 53.6],
   },
 ]
@@ -145,6 +145,6 @@ async function overture(frame: Frame, archive: PMTiles, signal?: AbortSignal): P
   if (!parts.length) return null
   return {
     name: 'Overture', meshes: [], datum: 'sea', parts,
-    attribution: ['Building parts: © OpenStreetMap contributors, Overture Maps Foundation (ODbL)'],
+    attribution: ['Building parts: © OpenStreetMap contributors, Overture Maps Foundation, simplified (ODbL), sources at https://docs.overturemaps.org/attribution/'],
   }
 }

@@ -58,7 +58,7 @@ it('writes short links that give the same model', () => {
     layers: { ...defaults.layers, roof: { on: true, color: '#b5553c' }, flat: { on: true, color: '#b4b1ab' } },
   }))
   const link = writeLink(readLink(old), 'Amsterdam')
-  expect(link).toBe('52.37127,4.89472,2200&s=200&n=Amsterdam&r=31&roof=1&flat=1')
+  expect(link).toBe('52.37127,4.89472,2200&s=200&n=Amsterdam&r=31')
   expect(readLink(link)).toEqual({ ...readLink(old), center: [4.89472, 52.37127], size: [200, 200], place: { name: 'Amsterdam', at: [4.89472, 52.37127] } })
 
   const all: Saved = {

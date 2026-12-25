@@ -15,7 +15,7 @@ type Shot = {
 
 const SHOTS: Record<string, Shot> = {
   innsbruck: { link: { center: [11.3933, 47.2682] }, turn: [-60, 0], pan: [0, -30], zoom: 5 },
-  manhattan: { link: { center: [-73.985, 40.7484], place: { name: 'Manhattan', at: [-73.985, 40.7484] } }, turn: [90, -25], pan: [0, 20], zoom: 5 },
+  manhattan: { link: { center: [-73.985, 40.7484], place: { name: 'Manhattan', at: [-73.985, 40.7484] }, layers: { roof: { on: false } } }, turn: [90, -25], pan: [0, 20], zoom: 5 },
   mittenwald: { link: { center: [11.2625, 47.4425], ground: 700, place: { name: 'Mittenwald', at: [11.2625, 47.4425] } }, turn: [-60, 0], pan: [0, -30], zoom: 6 },
   zermatt: { link: { center: [7.735, 46.005], ground: 20_000 }, turn: [30, 10], pan: [0, -30], zoom: 4 },
   map: { link: { center: [11.3933, 47.2682] }, app: 'map' },

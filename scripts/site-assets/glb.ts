@@ -1,4 +1,4 @@
-import { MeshoptEncoder } from 'meshoptimizer'
+import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer'
 import type { Result } from '../../src/core/pipeline'
 
 const linear = (hex: string) =>
@@ -11,10 +11,10 @@ type View = { buffer: 0 | 1; byteOffset: number; byteLength: number; byteStride?
 
 /**
  * Writes the print parts as one GLB: the same triangles, with positions rounded to 1/16383 of the longest side
- * and packed with meshopt. Each part stays its own node, in millimetres with z up.
+ * and packed with meshopt. With a `tolerance` in mm, everything but the letters loses detail smaller than that. Each part stays its own node, in millimetres with z up.
  */
-export async function toGlb({ parts }: Result, attribution: string[]): Promise<Uint8Array> {
-  await MeshoptEncoder.ready
+export async function toGlb({ parts }: Result, attribution: string[], tolerance = 0): Promise<Uint8Array> {
+  await Promise.all([MeshoptEncoder.ready, MeshoptSimplifier.ready])
   const colors = [...new Set(parts.map((p) => p.color))]
   const extent = parts.reduce((top, { mesh }) => mesh.positions.reduce((a, b) => Math.max(a, b), top), 0)
   const step = extent / 16383
@@ -41,7 +41,8 @@ export async function toGlb({ parts }: Result, attribution: string[]): Promise<U
   }
 
   const meshes = parts.map(({ name, color, mesh }) => {
-    const indices = mesh.indices.slice()
+    const indices = tolerance && name !== 'Label'
+      ? MeshoptSimplifier.simplify(mesh.indices, mesh.positions, 3, 0, tolerance, ['ErrorAbsolute', 'Prune'])[0].slice() : mesh.indices.slice()
     const [remap, unique] = MeshoptEncoder.reorderMesh(indices, true, true)
     const quantized = new Int16Array(unique * 4)
     const min = [Infinity, Infinity, Infinity]

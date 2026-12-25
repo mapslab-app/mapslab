@@ -70,7 +70,7 @@ try {
       const viewer = await mountViewer(stage, url)
       viewer.render()
       return viewer.canvas.toDataURL()
-    }, [`/${CACHE}/slabs/amsterdam.glb`, width, height] as const)
+    }, ['/site/public/models/amsterdam.glb', width, height] as const)
     await webp(sharp(Buffer.from(png.split(',')[1], 'base64')), name)
     console.log(name)
   }

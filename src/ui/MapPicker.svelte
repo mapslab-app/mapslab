@@ -95,5 +95,5 @@
 
 <style>
   .map { position: absolute; inset: 0; }
-  p { position: absolute; inset: 64px 12px auto; margin: 0 auto; max-width: 30em; padding: 10px 14px; background: #fff; border-radius: 5px; }
+  p { position: absolute; inset: 64px 12px auto; margin: 0 auto; max-width: 30em; padding: 10px 14px; background: var(--field); border-radius: 5px; }
 </style>

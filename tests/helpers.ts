@@ -61,6 +61,7 @@ export const PLACES = {
   innsbruck: [11.3933, 47.2682],
   manhattan: [-73.985, 40.7484],
   aletsch: [8.0231, 46.5185],
+  zurich: [8.5438, 47.3702],
   mittenwald: [11.2625, 47.4425],
 } satisfies Record<string, [number, number]>
 
@@ -74,7 +75,7 @@ export function settings(center: [number, number], groundWidth: number, mm = 180
     assign: { terrain: 1, water: 2, grass: 3, road: 4, building: 5, ice: 5, rock: 6, forest: 7 },
     inlays: { water: { depth: 0.8, raise: -0.4 }, road: { depth: 0.6, raise: 0.2 }, ice: skin, rock: skin, forest: skin, grass: skin },
     label: { title: 'Test', detail: describePlace(center, scaleOf(frame)), heights: 'm', toolId: 1, raise: 0.6 },
-    fillBlanks: true, roofs: false, layerHeight: 0.2, base: 2, exaggeration: 1, buildingScale: 1, smoothing: 1,
+    fillBlanks: true, detail: false, roofs: false, layerHeight: 0.2, base: 2, exaggeration: 1, buildingScale: 1, smoothing: 1,
     ...over,
   }
 }

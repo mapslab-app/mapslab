@@ -104,6 +104,7 @@
       model = { result, settings: JSON.stringify(settings), size }
       // Whoever changed something in the meantime stays where they are.
       if (!stale) view = 'model'
+      if (result.detailFailed) message = 'The detailed buildings could not be loaded, so plain blocks stand in.'
       if (result.coverFailed) message = 'The satellite land cover could not be loaded, so unmapped land stays plain.'
     } catch (error) {
       message = `Could not build the model: ${(error as Error).message}`
@@ -175,12 +176,15 @@
       Map data: <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>,
       <a href="https://openmaptiles.org">© OpenMapTiles</a>, <a href="https://openfreemap.org">OpenFreeMap</a>.
       Terrain: <a href="https://mapterhorn.com/attribution">© Mapterhorn and its sources</a>.
+      Building shapes: ©swisstopo, <a href="https://docs.3dbag.nl/en/copyright/">© 3DBAG by tudelft3d and 3DGI</a> (CC BY 4.0),
+      <a href="https://docs.overturemaps.org/attribution/">Overture Maps Foundation</a> (ODbL).
       Land cover in the Alps: <a href="./landcover/LICENSE.txt">© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium</a>
       (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>).
       <a href="./THIRD_PARTY_NOTICES.txt">Software licenses</a>.
     </p>
     <p>
-      Privacy: models are built on your device. OpenFreeMap, Mapterhorn and OpenStreetMap's place search see your IP
+      Privacy: models are built on your device. OpenFreeMap, Mapterhorn, OpenStreetMap's place search and, for
+      detailed buildings, swisstopo, 3DBAG or Overture Maps (Amazon) see your IP
       address and the area you look at. In the Alps, wide maps also load land cover from this site, which shows its host
       the region. The page address and, with the label on, the 3MF contain the location.
       Recent place searches are kept in your browser.
@@ -200,6 +204,7 @@
         </ol>
         {#if tools.length > 4}<p class="note">Too many filaments? Layers with the same color share one.</p>{/if}
       </details>
+      {#if model.result.detail}<p class="note">Building shapes: {model.result.detail}</p>{/if}
       {#if model.result.missing}<p class="warn">The label font lacks: {model.result.missing}. Type the name in Latin letters.</p>{/if}
       <div class="downloads">
         <span>Download 3MF for</span>

@@ -57,6 +57,12 @@
     <span>Building height <small>{app.buildingScale}×</small></span>
     <input type="range" aria-valuetext="{app.buildingScale} times" min="0.5" max="3" step="0.25" bind:value={app.buildingScale} />
   </label>
+  <label><input type="checkbox" bind:checked={app.detail} /> Detailed buildings and bridges</label>
+  {#if app.detail && plan.detailRange < app.ground}
+    <p class="note">Detailed buildings work up to {(plan.detailRange / 1000).toFixed(1)} km ground width. Bridges work at any size.</p>
+  {:else if app.detail}
+    <p class="note">Surveyed roofs in Switzerland and the Netherlands. Elsewhere, whatever volunteers have mapped.</p>
+  {/if}
   {#if app.layers.building.on}
     <label>
       <input type="checkbox" disabled={!roofsFit} bind:checked={() => app.roofs && roofsFit, (on) => (app.roofs = on)} />

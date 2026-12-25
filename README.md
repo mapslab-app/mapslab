@@ -4,7 +4,7 @@ Pick a square on the map and print it in color: mountains, glaciers, forest, hou
 
 ![Zermatt and the Matterhorn, 20 km wide](docs/zermatt.jpg)
 
-The model is built in your browser, without an account. Only the map requests leave your computer: tiles from OpenFreeMap and Mapterhorn, place names from Nominatim. These services see your IP address and the area you look at. In the Alps, wide maps also load land cover from the site that hosts the app, which shows it the region. The page address holds your settings and the place, and so does the 3MF unless you turn the label off. The code is in the public domain.
+The model is built in your browser, without an account. Only the map requests leave your computer: tiles from OpenFreeMap and Mapterhorn, place names from Nominatim. With detailed buildings on, building shapes come from swisstopo, 3DBAG or Overture Maps (hosted by Amazon). These services see your IP address and the area you look at. In the Alps, wide maps also load land cover from the site that hosts the app, which shows it the region. The page address holds your settings and the place, and so does the 3MF unless you turn the label off. The code is in the public domain.
 
 | Innsbruck, 2 km | Manhattan, 2 km | Mittenwald, 700 m |
 |---|---|---|
@@ -57,6 +57,8 @@ The largest squares that fit, in mm. With several colors, this leaves room for t
 
 - Buildings disappear above roughly 20 to 30 km, because the map leaves them out at that range.
 - Many buildings have no height in OpenStreetMap. They get 5 m.
+- Detailed buildings work up to 3 km. Switzerland and the Netherlands have surveyed roofs. Elsewhere the shapes come from volunteers, so landmarks are often detailed and ordinary houses are not.
+- Bridges get a deck from bank to bank. Arches, cables and towers show only where someone has mapped them as buildings.
 - Pitched roofs are guessed from the outline of small houses. They appear on maps up to about 1 km, where they are tall enough to print.
 - Mixed nozzle sizes are experimental. The detail adapts to the nozzle, but you have to assign nozzles in the slicer.
 - Satellite land cover fills blank spots only in the Alps (5 to 17° E, 43 to 48° N), on maps wider than about 4 km.
@@ -90,6 +92,9 @@ The original source code is released under the [Unlicense](LICENSE): do what you
 The Unlicense does not cover third-party data or the sample models, renders and screenshots checked into `public/landcover/`, `site/public/models/`, `site/src/img/` and `docs/`. Map data belongs to its makers. Keep these credits when you share a model:
 
 - © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL), through [OpenFreeMap](https://openfreemap.org) and © [OpenMapTiles](https://openmaptiles.org)
+- Buildings in Switzerland: ©swisstopo, [swissBUILDINGS3D](https://www.swisstopo.admin.ch/en/landscape-model-swissbuildings3d-3-0-beta)
+- Buildings in the Netherlands: © [3DBAG](https://docs.3dbag.nl/en/copyright/) by tudelft3d and 3DGI, CC BY 4.0
+- Building parts elsewhere: © OpenStreetMap contributors, [Overture Maps Foundation](https://docs.overturemaps.org/attribution/) (ODbL)
 - Terrain: [© Mapterhorn and its sources](https://mapterhorn.com/attribution)
 - Land cover in the Alps: © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), [reduced and regrouped](public/landcover/LICENSE.txt)
 

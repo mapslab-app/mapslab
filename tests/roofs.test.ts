@@ -30,10 +30,10 @@ async function solid(buildings: Building[], roofs: boolean) {
   const all = <T>(value: T) => Object.fromEntries(ROLES.map((role) => [role, value])) as Record<Role, T>
   const areas = layoutAreas(wasm, arena, { ...none, buildings }, {
     size: [200, 200], rim: 1.26, mmPerMeter: k, minFeature: all(RIDGE), enabled: all(true),
-    heightStep: 0.2, buildingScale: 1, roofs, cover: null,
+    heightStep: 0.2, buildingScale: 1, roofs, cover: null, detailed: null, bridges: false,
   })
   const ground = { cols: 21, rows: 21, size: [200, 200] as [number, number], z: new Float32Array(441).fill(2) }
-  const { building } = buildSolids(wasm, arena, ground, areas, null, {
+  const { building } = buildSolids(wasm, arena, ground, areas, null, { buildings: [], bridges: [] }, {
     inlays: all({ depth: 0.6, raise: 0 }), skin: 0.84, embed: 0.6, layerHeight: 0.2,
   })
   const { min, max } = building!.boundingBox()

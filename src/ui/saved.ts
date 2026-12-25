@@ -22,6 +22,7 @@ export type Saved = {
   } | null
   layers: Record<Role, Layer>; exaggeration: number; buildingScale: number; layerHeight: number
   fillBlanks: boolean
+  detail: boolean
   roofs: boolean
 }
 
@@ -35,7 +36,7 @@ export const defaults: Saved = {
     road: layer('#4a4a4a'), building: layer('#f2f2f2'),
   },
   label: { on: true, title: '', heights: true, unit: 'm', color: '#4a4a4a', raise: 0.6 }, place: null,
-  exaggeration: 1, buildingScale: 1, layerHeight: 0.2, fillBlanks: true, roofs: true,
+  exaggeration: 1, buildingScale: 1, layerHeight: 0.2, fillBlanks: true, detail: true, roofs: true,
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -88,6 +89,7 @@ export function readSaved(input: unknown): Saved {
     buildingScale: number(s.buildingScale, 0.5, 3, d.buildingScale),
     layerHeight: number(s.layerHeight, 0.05, 0.6, d.layerHeight),
     fillBlanks: flag(s.fillBlanks, d.fillBlanks),
+    detail: flag(s.detail, d.detail),
     roofs: flag(s.roofs, d.roofs),
   }
 }

@@ -4,6 +4,7 @@ import { roofRange } from '../core/roofs'
 import { describePlace } from '../core/label'
 import { hasBuildings, scaleOf, toMercator, EARTH, type Frame } from '../core/project'
 import { ROLES, type Role, type Tool } from '../core/types'
+import { DETAIL_RANGE } from '../core/range'
 import { readSaved, type Saved } from './saved'
 
 function restore(): Saved {
@@ -68,6 +69,7 @@ const placeName = $derived.by(() => {
 })
 
 export const plan = {
+  get detailRange() { return DETAIL_RANGE / Math.max(1, size[1] / size[0]) },
   /** Flush letters in the color of the wall cannot be seen. */
   get labelHidden() { return app.label.on && app.label.raise === 0 && slots.label === slots.assign.terrain },
   get nameLevel() { return nameLevel },
@@ -101,6 +103,7 @@ export function currentSettings(): Settings {
       raise: app.label.raise,
     } : null,
     fillBlanks: app.fillBlanks,
+    detail: app.detail,
     layerHeight: app.layerHeight,
     base: 2,
     exaggeration: app.exaggeration,

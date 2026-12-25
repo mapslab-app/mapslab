@@ -25,7 +25,7 @@ const MAX_WIDENING: Record<string, number> = { motorway: 40, trunk: 20, primary:
 const STREAM_WIDTH: Record<string, number> = { river: 12, canal: 10, stream: 3 }
 
 export type BuildingBand = { height: number; area: CrossSection; roofs: Roof[] }
-export type Areas = { skins: Record<Skin, CrossSection>; buildings: BuildingBand[] }
+export type Areas = { skins: Record<Skin, CrossSection>; buildings: BuildingBand[]; bridges: CrossSection; /** Ground under the detailed buildings. */ detailed: CrossSection }
 
 export type LayerOptions = {
   size: [number, number]
@@ -40,6 +40,10 @@ export type LayerOptions = {
   buildingScale: number
   /** Guess pitched roofs for small houses, if the print is large enough to show them. */
   roofs: boolean
+  /** Outlines of buildings that come with their own shape, and whether they are all there is. */
+  detailed: { rings: Ring[]; complete: boolean } | null
+  /** Build bridges as decks instead of streets on the ground. */
+  bridges: boolean
   /** Fills land the map leaves blank. */
   cover: CoverGrid | null
 }
@@ -61,8 +65,10 @@ export function layoutAreas(wasm: ManifoldToplevel, arena: Arena, features: Feat
   const minus = (a: CrossSection, b: CrossSection) => keep(a.subtract(b))
   const inside = (s: CrossSection) => keep(s.intersect(plate))
 
-  const buildings = o.enabled.building ? bands() : []
-  const built = buildings.length ? keep(CrossSection.union(buildings.map((b) => b.area))) : none
+  const detailed = o.detailed && o.enabled.building
+    ? tidy(open(inside(close(keep(new CrossSection(o.detailed.rings)), 0.1)), min.building / 2)) : none
+  const buildings = o.enabled.building && !o.detailed?.complete ? bands() : []
+  const built = keep(CrossSection.union([detailed, ...buildings.map((b) => b.area)]))
 
   const roadWidth = ({ kind }: Road) => {
     const real = (ROAD_WIDTH[kind] ?? 0) * o.mmPerMeter
@@ -75,7 +81,7 @@ export function layoutAreas(wasm: ManifoldToplevel, arena: Arena, features: Feat
   }
 
   const outlines: Record<Skin, () => Ring[]> = {
-    road: () => ribbons(features.roads, roadWidth, o.size),
+    road: () => ribbons(o.bridges ? features.roads.filter((r) => !r.bridge) : features.roads, roadWidth, o.size),
     water: () => [...features.water, ...ribbons(features.streams, streamWidth, o.size)],
     ice: () => features.ice,
     forest: () => features.forest,
@@ -95,7 +101,9 @@ export function layoutAreas(wasm: ManifoldToplevel, arena: Arena, features: Feat
     taken = keep(taken.add(skins[skin]))
   }
   if (o.cover) fillBlanks(o.cover)
-  return { skins, buildings }
+  const bridges = o.bridges && o.enabled.road
+    ? tidy(open(minus(inside(area(ribbons(features.roads.filter((r) => r.bridge), roadWidth, o.size))), built), min.road / 2)) : none
+  return { skins, buildings, bridges, detailed }
 
   /** Each outline includes the covers before it, so neighbors meet without a gap. */
   function fillBlanks({ cols, rows, share }: CoverGrid) {
@@ -120,7 +128,7 @@ export function layoutAreas(wasm: ManifoldToplevel, arena: Arena, features: Feat
       else byHeight.set(steps, [b])
     }
     const roofs = o.roofs ? pitched() : undefined
-    let taller = none
+    let taller = detailed
     const result: BuildingBand[] = []
     for (const [steps, group] of [...byHeight].sort((a, b) => b[0] - a[0])) {
       const footprint = area(group.flatMap((b) => b.rings))
@@ -147,7 +155,7 @@ export function layoutAreas(wasm: ManifoldToplevel, arena: Arena, features: Feat
   }
 }
 
-function touches(ring: Ring, [w, h]: [number, number], margin = 0): boolean {
+export function touches(ring: Ring, [w, h]: [number, number], margin = 0): boolean {
   let [left, right, front, back] = [Infinity, -Infinity, Infinity, -Infinity]
   for (const [x, y] of ring) {
     left = Math.min(left, x)

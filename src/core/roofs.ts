@@ -6,7 +6,7 @@ const HOUSE = { minWidth: 4.5, maxWidth: 14, maxLength: 25, minArea: 35, maxHeig
 /** Share of its bounding rectangle a simple outline fills. An L shape fills less. */
 const SIMPLE = 0.85
 /** Metres of rise per metre from the eaves to the ridge. */
-const PITCH = 0.75
+export const PITCH = 0.75
 const TYPICAL_WIDTH = 8
 /** Houses closer than this many metres share a wall. */
 const WALL = 0.5
@@ -49,7 +49,7 @@ export function guessRoofs(buildings: Building[], o: RoofOptions): Map<Building,
   const houses = buildings
     .filter((b) => b.height <= HOUSE.maxHeight)
     .flatMap((building) =>
-      solidOutlines(building.rings).flatMap(o.clip).map((ring) => ({ building, area: area(ring), box: fit(ring) })))
+      solidOutlines(building.rings).flatMap(o.clip).map((ring) => ({ building, area: ringArea(ring), box: fit(ring) })))
     .filter(({ area, box }) => {
       const width = 2 * box.halfWidth
       return width >= Math.max(HOUSE.minWidth * k, 1.5 * o.minFeature) && width <= HOUSE.maxWidth * k
@@ -120,16 +120,16 @@ function contains({ center, along: [ux, uy], halfLength, halfWidth }: Box, [x, y
 }
 
 /** Positive for outer rings, negative for holes. */
-const area = (ring: Ring) => ring.reduce((sum, [x, y], i) => {
+export const ringArea = (ring: Ring) => ring.reduce((sum, [x, y], i) => {
   const [nx, ny] = ring[(i + 1) % ring.length]
   return sum + (x * ny - nx * y) / 2
 }, 0)
 
 /** One feature can hold many buildings: each outer ring is followed by its courtyards. */
-const solidOutlines = (rings: Ring[]) => rings.filter((ring, i) => area(ring) > 0 && !(rings[i + 1] && area(rings[i + 1]) < 0))
+const solidOutlines = (rings: Ring[]) => rings.filter((ring, i) => ringArea(ring) > 0 && !(rings[i + 1] && ringArea(rings[i + 1]) < 0))
 
 /** The smallest rectangle around the outline, which always lies flush with one of its sides. */
-function fit(ring: Ring): Box {
+export function fit(ring: Ring): Box {
   let best: Box = { center: [0, 0], along: [1, 0], halfLength: Infinity, halfWidth: Infinity }
   ring.forEach(([x, y], i) => {
     const [nx, ny] = ring[(i + 1) % ring.length]

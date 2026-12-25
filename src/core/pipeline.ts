@@ -1,6 +1,9 @@
 import type { ManifoldToplevel } from 'manifold-3d'
 import type { Font } from 'opentype.js'
+import type { DetailSource } from '../sources/details'
 import type { CoverSource, FeatureSource, HeightSource } from '../sources/source'
+import { bridgeDecks } from './bridges'
+import { detailedBuildings } from './details'
 import { describeHeights, labelDepth, labelSolid, layoutLabel, type LabelText, type Unit } from './label'
 import { Arena, layoutAreas } from './layers'
 import { minFeature, swapEstimate } from './printability'
@@ -17,6 +20,8 @@ export type Settings = {
   inlays: Record<Skin, Inlay>
   /** Lettering on the front wall, raised (above 0) or engraved (below 0) by `raise` mm. `heights` adds the height range. */
   label: (Omit<LabelText, 'heights'> & { heights: Unit | null; toolId: number; raise: number }) | null
+  /** Real building shapes and bridge decks, where they are known. */
+  detail: boolean
   /** Color land the map leaves blank from satellite data, where available. */
   fillBlanks: boolean
   layerHeight: number
@@ -27,6 +32,9 @@ export type Settings = {
   roofs: boolean
   smoothing: number
 }
+
+/** How far buildings and bridges reach into the ground, in mm. */
+const EMBED = 0.6
 
 export type Result = {
   parts: Part[]
@@ -40,6 +48,10 @@ export type Result = {
   attribution: string[]
   /** The satellite land cover could not be loaded, so blank land stayed plain. */
   coverFailed: boolean
+  /** Where the building shapes come from, or null when they are plain blocks. */
+  detail: string | null
+  /** The building shapes could not be loaded, so blocks stand in. */
+  detailFailed: boolean
   timings: Record<string, number>
 }
 
@@ -49,7 +61,7 @@ export const NAMES: Record<Role, string> = {
 
 export async function buildModel(
   wasm: ManifoldToplevel,
-  sources: { features: FeatureSource; heights: HeightSource; cover: CoverSource; fonts: () => Promise<Font[]> },
+  sources: { features: FeatureSource; heights: HeightSource; cover: CoverSource; details?: DetailSource; fonts: () => Promise<Font[]> },
   s: Settings,
   signal?: AbortSignal,
 ): Promise<Result> {
@@ -76,10 +88,23 @@ export async function buildModel(
       return null
     }
   }
-  const [features, grid, cover, fonts] = await Promise.all([
+  let detailFailed = false
+  const loadDetail = async () => {
+    if (!s.detail || s.assign.building === null) return null
+    try {
+      return (await sources.details?.load(frame, signal)) ?? null
+    } catch (error) {
+      if (signal?.aborted) throw error
+      console.warn('Building shapes:', error)
+      detailFailed = true
+      return null
+    }
+  }
+  const [features, grid, cover, details, fonts] = await Promise.all([
     sources.features.load(frame, signal),
     sources.heights.load(frame, cols, rows, signal),
     loadCover(),
+    loadDetail(),
     s.label ? sources.fonts() : [],
   ])
   signal?.throwIfAborted()
@@ -89,6 +114,18 @@ export async function buildModel(
   try {
     const k = mmPerMeter(frame)
     const perRole = <T>(f: (role: Role) => T) => Object.fromEntries(ROLES.map((r) => [r, f(r)])) as Record<Role, T>
+    const lettering = s.label && layoutLabel(
+      fonts, { ...s.label, heights: s.label.heights ? describeHeights(grid.meters, s.label.heights) : '' }, frame.size[0],
+    )
+    const base = Math.ceil(Math.max(s.base, lettering?.band ?? 0) / s.layerHeight - 1e-6) * s.layerHeight
+    const ground = surface(grid, frame.size, {
+      mmPerMeter: k, exaggeration: s.exaggeration, base, smoothing: s.smoothing,
+    })
+    const raise = Math.max(0, s.inlays.road.raise)
+    const detailed = details && detailedBuildings(wasm, arena, details, grid, ground, {
+      mmPerMeter: k, buildingScale: s.buildingScale, minFeature: minFeature(tool('building')), layerHeight: s.layerHeight,
+      embed: EMBED, clearance: s.layerHeight + raise, rotation: frame.rotation,
+    })
     const areas = layoutAreas(wasm, arena, features, {
       size: frame.size,
       // The letters reach into the wall, and nothing else may be there.
@@ -100,18 +137,14 @@ export async function buildModel(
       buildingScale: s.buildingScale,
       roofs: s.roofs,
       cover,
+      detailed: detailed && { rings: detailed.rings, complete: details!.meshes.length > 0 },
+      bridges: s.detail,
     })
     lap('layout')
-    const lettering = s.label && layoutLabel(
-      fonts, { ...s.label, heights: s.label.heights ? describeHeights(grid.meters, s.label.heights) : '' }, frame.size[0],
-    )
-    const base = Math.ceil(Math.max(s.base, lettering?.band ?? 0) / s.layerHeight - 1e-6) * s.layerHeight
+    const bridges = bridgeDecks(wasm, arena, areas.bridges, ground, { mmPerMeter: k * s.exaggeration, layerHeight: s.layerHeight, raise, embed: EMBED })
     const label = s.label && lettering?.rings.length ? labelSolid(wasm, arena, lettering.rings, s.label.raise) : null
-    const ground = surface(grid, frame.size, {
-      mmPerMeter: k, exaggeration: s.exaggeration, base, smoothing: s.smoothing,
-    })
-    const solids = buildSolids(wasm, arena, ground, areas, label, {
-      inlays: s.inlays, skin: 2 * Math.max(...SKINS.map((role) => tool(role).lineWidth)), embed: 0.6, layerHeight: s.layerHeight,
+    const solids = buildSolids(wasm, arena, ground, areas, label, { buildings: detailed?.solids ?? [], bridges, floating: !!details?.parts.length }, {
+      inlays: s.inlays, skin: 2 * Math.max(...SKINS.map((role) => tool(role).lineWidth)), embed: EMBED, layerHeight: s.layerHeight,
     })
     const parts = ROLES.flatMap((role): Part[] => {
       const solid = solids[role]
@@ -127,11 +160,11 @@ export async function buildModel(
       return top
     }, 0)
     return {
-      parts, height, timings, coverFailed,
+      parts, height, timings, coverFailed, detailFailed, detail: details?.name ?? null,
       tools: tools.map((t, i) => ({ ...t, id: i + 1 })),
       missing: lettering?.missing ?? '',
       swaps: swapEstimate(parts, s.layerHeight),
-      attribution: [...sources.features.attribution, ...sources.heights.attribution, ...(cover ? sources.cover.attribution : [])],
+      attribution: [...sources.features.attribution, ...sources.heights.attribution, ...(details?.attribution ?? []), ...(cover ? sources.cover.attribution : [])],
     }
   } finally {
     arena.free()

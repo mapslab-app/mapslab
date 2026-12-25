@@ -2,7 +2,7 @@ import type { CoverGrid } from '../core/cover'
 import type { Frame } from '../core/project'
 
 export type Ring = [number, number][]
-export type Road = { line: Ring; kind: string }
+export type Road = { line: Ring; kind: string; bridge?: boolean }
 export type Building = { rings: Ring[]; height: number }
 
 /** All coordinates are model mm. Outer rings run counterclockwise, holes clockwise. */

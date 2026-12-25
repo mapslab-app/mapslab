@@ -18,7 +18,7 @@ export type SolidOptions = {
 }
 
 export function buildSolids(
-  wasm: ManifoldToplevel, arena: Arena, ground: Surface, areas: Areas, label: Lettering | null, o: SolidOptions,
+  wasm: ManifoldToplevel, arena: Arena, ground: Surface, areas: Areas, label: Lettering | null, extra: { buildings: Manifold[]; bridges: Manifold[]; /** Some buildings may have parts that nothing holds up. */ floating?: boolean }, o: SolidOptions,
 ): Partial<Record<Role, Manifold>> {
   const { Manifold } = wasm
   const solidUnder = (s: Surface) => {
@@ -48,11 +48,27 @@ export function buildSolids(
     cuts.push(cut)
   }
 
+  if (extra.bridges.length) {
+    const decks = arena.keep(Manifold.union(extra.bridges))
+    for (const role of SKINS) {
+      const skin = solids[role]
+      if (role !== 'road' && skin) solids[role] = arena.keep(skin.subtract(decks))
+    }
+    solids.road = solids.road ? arena.keep(solids.road.add(decks)) : decks
+    cuts.push(decks)
+  }
+
   /** Even the lowest building stands a layer above the streets. */
   const clearance = o.layerHeight + (solids.road ? Math.max(0, o.inlays.road.raise) : 0)
   const blocks = areas.buildings.flatMap(({ height, area, roofs }) =>
     area.decompose().map((footprint) => arena.keep(footprint)).flatMap((footprint) => block(footprint, height, roofs)),
   )
+  if (extra.buildings.length) {
+    const column = arena.keep(areas.detailed.extrude(100_000))
+    const shapes = arena.keep(arena.keep(Manifold.union(extra.buildings)).intersect(column))
+    blocks.push(shapes)
+    if (extra.floating) blocks.push(...supports(shapes))
+  }
   if (blocks.length) {
     solids.building = arena.keep(Manifold.union(blocks))
     cuts.push(solids.building)
@@ -60,6 +76,17 @@ export function buildSolids(
   if (label) cuts.push(label.cut)
   solids.terrain = cuts.length ? arena.keep(land.subtract(arena.keep(Manifold.union(cuts)))) : land
   return solids
+
+  /** Pillars under parts that hang in the air on their own, such as a sphere on legs too thin for the map. */
+  function supports(shapes: Manifold): Manifold[] {
+    return shapes.decompose().map((piece) => arena.keep(piece)).flatMap((piece) => {
+      const { min, max } = piece.boundingBox()
+      const under = heightAt(ground, (min[0] + max[0]) / 2, (min[1] + max[1]) / 2)
+      if (min[2] <= under) return []
+      const foot = Math.max(o.layerHeight, under - o.embed)
+      return [arena.keep(arena.keep(arena.keep(piece.slice(min[2] + 0.01)).extrude(min[2] + 0.02 - foot)).translate(0, 0, foot))]
+    })
+  }
 
   /** Flat top, base sunk below the lowest ground it touches, both on whole print layers. Pitched roofs sit on top. */
   function block(footprint: CrossSection, height: number, roofs: Roof[]): Manifold[] {

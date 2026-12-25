@@ -66,7 +66,7 @@ function readTile(bytes: Uint8Array, { z, x, y }: TileId, frame: Frame, out: Fea
   }
   for (const { p, rings } of each('landuse', 3)) if (GRASS_LANDUSE.has(String(p.class))) out.grass.push(...rings)
   for (const { p, rings } of each('transportation', 2)) {
-    if (p.brunnel !== 'tunnel') for (const line of rings) out.roads.push({ line, kind: String(p.class) })
+    if (p.brunnel !== 'tunnel') for (const line of rings) out.roads.push({ line, kind: String(p.class), bridge: p.brunnel === 'bridge' })
   }
   for (const { p, rings } of each('building', 3)) {
     const height = Number(p.render_height)

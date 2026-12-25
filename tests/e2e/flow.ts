@@ -18,13 +18,13 @@ try {
   await page.screenshot({ path: 'tests/out/map.png' })
   const start = Date.now()
   await page.getByRole('button', { name: 'Build model' }).click()
-  await page.getByRole('button', { name: 'Download for Bambu' }).waitFor({ timeout: 45_000 })
+  await page.getByRole('button', { name: 'Download 3MF' }).waitFor({ timeout: 45_000 })
   console.log(`built in ${Date.now() - start} ms`)
   await page.waitForTimeout(1000)
   await page.screenshot({ path: 'tests/out/model.png' })
   const [file] = await Promise.all([
     page.waitForEvent('download', { timeout: 30_000 }),
-    page.getByRole('button', { name: 'Download for Bambu' }).click(),
+    page.getByRole('button', { name: 'Download 3MF' }).click(),
   ])
   await file.saveAs('tests/out/app.3mf')
   console.log(`downloaded ${file.suggestedFilename()}`)

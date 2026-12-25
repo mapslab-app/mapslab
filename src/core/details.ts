@@ -1,25 +1,24 @@
 import type { CrossSection, Manifold, ManifoldToplevel } from 'manifold-3d'
 import type { BuildingMesh, BuildingPart, Details } from '../sources/details'
 import type { HeightGrid, Ring } from '../sources/source'
+import { FEATURE, footing, STAND_OUT } from './fine'
 import { touches, type Arena } from './layers'
 import { fit, ringArea } from './roofs'
 import { roofSolid, slopedRoof, usualRise } from './shapes'
 import { heightAt, type Surface } from './terrain'
 
-/** Roof patches smaller than this, such as chimneys, are lost to the nozzle anyway. In mm². */
-const SPECK = 0.12
-/** Detail that is merged away before the pieces are joined, in mm. */
-const FINE = 0.04
+/** Roof patches smaller than this, such as chimneys, only cost time. In mm². */
+const SPECK = 0.1
+/** Corners move to a grid of this many mm. Surveys leave hairline gaps between neighbors, which would double the triangles. */
+const GRID = 0.02
 
 export type DetailOptions = {
   mmPerMeter: number
   buildingScale: number
-  minFeature: number
-  layerHeight: number
   /** How far buildings reach into the ground, in mm. */
   embed: number
-  /** Least height above the ground, in mm. */
-  clearance: number
+  /** Height of the streets above the ground, in mm. */
+  raise: number
   /** Clockwise from north, in degrees. */
   rotation: number
 }
@@ -36,21 +35,17 @@ export function detailedBuildings(
   const meters: Surface = { ...ground, z: grid.meters }
   const solids: Manifold[] = []
   const rings: Ring[] = []
-  const snap = (z: number) => Math.round(z / o.layerHeight) * o.layerHeight
   const perMeter = o.mmPerMeter * o.buildingScale
   const offset = source.datum === 'ellipsoid' ? seaLevel(source.meshes, meters) : 0
 
   for (const mesh of source.meshes) {
-    const { points } = mesh
+    const points = mesh.points.map((v, i) => (i % 3 < 2 ? Math.round(v / GRID) * GRID : v))
     const stand = standing(points, 3)
     const height = (z: number) => Math.max(stand.printed + (z - offset - stand.meters) * perMeter, stand.least)
-    for (const patch of roofPatches(mesh)) {
+    for (const patch of roofPatches({ ...mesh, points })) {
       if (patch.area < SPECK || !patch.outline.some((ring) => touches(ring, ground.size))) continue
-      const raw = arena.keep(new wasm.Manifold(columnMesh(wasm, points, patch.triangles, height, stand.floor)))
-      if (raw.status() !== 'NoError' || raw.isEmpty()) continue
-      // Joining thousands of solids is the slow part, and it is faster with fewer triangles.
-      const solid = arena.keep(raw.simplify(FINE))
-      if (solid.isEmpty()) continue
+      const solid = arena.keep(new wasm.Manifold(columnMesh(wasm, points, patch.triangles, height, stand.floor)))
+      if (solid.status() !== 'NoError' || solid.isEmpty()) continue
       solids.push(solid)
       rings.push(...patch.outline)
     }
@@ -67,7 +62,7 @@ export function detailedBuildings(
       high = Math.max(high, z)
       meter = Math.min(meter, heightAt(meters, points[i], points[i + 1]))
     }
-    return { printed: low, meters: meter, least: snap(high + o.clearance), floor: Math.max(o.layerHeight, snap(low - o.embed)) }
+    return { printed: low, meters: meter, least: high + o.raise + STAND_OUT, floor: footing(low - o.embed) }
   }
 
   function described({ rings: own, bottom, top, roof }: BuildingPart) {
@@ -75,19 +70,19 @@ export function detailedBuildings(
     if (area.isEmpty()) return
     const stand = standing(own.flat(2), 2)
     const floor = bottom > 0 ? stand.printed + bottom * perMeter : stand.floor
-    const total = Math.max(stand.printed + top * perMeter, floor + o.layerHeight, bottom > 0 ? 0 : stand.least)
+    const total = Math.max(stand.printed + top * perMeter, floor + STAND_OUT, bottom > 0 ? 0 : stand.least)
     const outer = own[0]
     const halfWidth = fit(outer).halfWidth / o.mmPerMeter
     const rise = roof ? Math.min((roof.height ?? usualRise(roof.shape, halfWidth, top - bottom)) * perMeter, total - floor) : 0
     const column = (z: number) => arena.keep(arena.keep(area.extrude(z - floor)).translate(0, 0, floor))
     const falls = roof?.direction === undefined ? undefined : ((90 - roof.direction + o.rotation) * Math.PI) / 180
-    if (roof?.shape === 'skillion' && rise > o.layerHeight) {
+    if (roof?.shape === 'skillion' && rise > STAND_OUT / 4) {
       solids.push(slopedRoof(arena, area, outer, floor, total - rise, rise, falls))
       rings.push(...own)
       return
     }
-    const shaped = roof && own.length === 1 && rise > o.layerHeight
-      && roofSolid(wasm, arena, outer, roof.shape, floor, total - rise, rise, o.minFeature, { across: roof.across })
+    const shaped = roof && own.length === 1 && rise > STAND_OUT / 4
+      && roofSolid(wasm, arena, outer, roof.shape, floor, total - rise, rise, FEATURE, { across: roof.across })
     if (shaped) {
       const trimmed = arena.keep(shaped.intersect(column(total + 1)))
       if (trimmed.isEmpty()) solids.push(column(total))

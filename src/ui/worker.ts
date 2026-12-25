@@ -1,6 +1,6 @@
 import type { Result, Settings } from '../core/pipeline'
 import type { Reply, Request } from '../core/pipeline.worker'
-import type { Dialect, ModelInfo } from '../core/types'
+import type { ModelInfo } from '../core/types'
 
 const waiting = new Map<number, { resolve(r: Reply): void; reject(e: Error): void }>()
 let next = 0
@@ -41,6 +41,6 @@ export async function build(settings: Settings): Promise<Result> {
   return ((await ask({ type: 'build', settings })) as { result: Result }).result
 }
 
-export async function export3mf(info: ModelInfo, dialect: Dialect, origin: [number, number]) {
-  return ((await ask({ type: 'export', info, dialect, origin })) as { file: Uint8Array<ArrayBuffer> }).file
+export async function export3mf(info: ModelInfo) {
+  return ((await ask({ type: 'export', info })) as { file: Uint8Array<ArrayBuffer> }).file
 }

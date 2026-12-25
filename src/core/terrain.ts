@@ -1,4 +1,5 @@
 import type { HeightGrid } from '../sources/source'
+import { FLATNESS, MOST_TRIANGLES } from './fine'
 import type { Mesh } from './types'
 
 export type Surface = { cols: number; rows: number; size: [number, number]; z: Float32Array }
@@ -54,44 +55,101 @@ export function gridPoints({ cols, rows, size }: Surface, min: ArrayLike<number>
   return points
 }
 
-/** Closed solid from the surface down to z = 0. */
-export function terrainMesh({ cols, rows, size, z }: Surface): Mesh {
-  const rim: number[] = []
-  for (let c = 0; c < cols; c++) rim.push(c)
-  for (let r = 1; r < rows; r++) rim.push(r * cols + cols - 1)
-  for (let c = cols - 2; c >= 0; c--) rim.push((rows - 1) * cols + c)
-  for (let r = rows - 2; r > 0; r--) rim.push(r * cols)
+/** Grid points per side: whole tiles, as the triangulation needs them, plus the last row. */
+export const gridSize = ([width, depth]: [number, number], step: number): [number, number] =>
+  [width, depth].map((mm) => Math.max(1, Math.round(mm / step / TILE)) * TILE + 1) as [number, number]
 
-  const top = cols * rows
-  const centre = top + rim.length
-  const positions = new Float32Array((centre + 1) * 3)
-  for (let i = 0; i < top; i++) {
-    positions[i * 3] = ((i % cols) / (cols - 1)) * size[0]
-    positions[i * 3 + 1] = (Math.floor(i / cols) / (rows - 1)) * size[1]
-    positions[i * 3 + 2] = z[i]
+const TILE = 64
+/** Ends of the longest side of every triangle a tile can be split into, the largest first: ax, ay, bx, by. */
+const SIDES = (() => {
+  const sides = new Uint8Array((TILE * TILE * 2 - 2) * 4)
+  for (let i = 0; i < sides.length / 4; i++) {
+    let id = i + 2
+    let [ax, ay, bx, by, cx, cy] = id & 1 ? [0, 0, TILE, TILE, TILE, 0] : [TILE, TILE, 0, 0, 0, TILE]
+    while ((id >>= 1) > 1) {
+      const [mx, my] = [(ax + bx) >> 1, (ay + by) >> 1]
+      if (id & 1) [bx, by, ax, ay] = [ax, ay, cx, cy]
+      else [ax, ay, bx, by] = [bx, by, cx, cy]
+      ;[cx, cy] = [mx, my]
+    }
+    sides.set([ax, ay, bx, by], i * 4)
   }
-  rim.forEach((v, i) => positions.set([positions[v * 3], positions[v * 3 + 1], 0], (top + i) * 3))
-  positions.set([size[0] / 2, size[1] / 2, 0], centre * 3)
+  return sides
+})()
 
-  const indices = new Uint32Array(((cols - 1) * (rows - 1) * 2 + rim.length * 3) * 3)
-  let n = 0
-  const triangle = (a: number, b: number, c: number) => {
-    indices[n++] = a
-    indices[n++] = b
-    indices[n++] = c
-  }
-  for (let r = 0; r < rows - 1; r++) {
-    for (let c = 0; c < cols - 1; c++) {
-      const i = r * cols + c
-      triangle(i, i + 1, i + cols + 1)
-      triangle(i, i + cols + 1, i + cols)
+/**
+ * Halves right triangles until they follow the surface to within `flatness` mm, after Evans, Kirkpatrick and Townsend,
+ * "Right-Triangulated Irregular Networks". Tiles share the errors along their borders, so they meet without gaps.
+ */
+function triangulate({ cols, rows, z }: Surface, flatness: number): number[] {
+  const errors = new Float32Array(cols * rows)
+  for (let i = SIDES.length / 4 - 1; i >= 0; i--) {
+    const [ax, ay, bx, by] = SIDES.subarray(i * 4, i * 4 + 4)
+    const [mx, my] = [(ax + bx) >> 1, (ay + by) >> 1]
+    const [cx, cy] = [mx + my - ay, my + ax - mx]
+    const [a, b, middle] = [ay * cols + ax, by * cols + bx, my * cols + mx]
+    const inner = i < SIDES.length / 4 - TILE * TILE
+    const left = ((ay + cy) >> 1) * cols + ((ax + cx) >> 1)
+    const right = ((by + cy) >> 1) * cols + ((bx + cx) >> 1)
+    for (let row = 0; row < rows - 1; row += TILE) {
+      for (let at = row * cols; at < row * cols + cols - 1; at += TILE) {
+        let error = Math.max(errors[at + middle], Math.abs((z[at + a] + z[at + b]) / 2 - z[at + middle]))
+        if (inner) error = Math.max(error, errors[at + left], errors[at + right])
+        errors[at + middle] = error
+      }
     }
   }
+  const top: number[] = []
+  const split = (ax: number, ay: number, bx: number, by: number, cx: number, cy: number) => {
+    const [mx, my] = [(ax + bx) >> 1, (ay + by) >> 1]
+    if (Math.abs(ax - cx) + Math.abs(ay - cy) > 1 && errors[my * cols + mx] > flatness) {
+      split(cx, cy, ax, ay, mx, my)
+      split(bx, by, cx, cy, mx, my)
+    } else top.push(ay * cols + ax, cy * cols + cx, by * cols + bx)
+  }
+  for (let y = 0; y < rows - 1; y += TILE) {
+    for (let x = 0; x < cols - 1; x += TILE) {
+      split(x, y, x + TILE, y + TILE, x + TILE, y)
+      split(x + TILE, y + TILE, x, y, x, y + TILE)
+    }
+  }
+  return top
+}
+
+export function groundFlatness(ground: Surface): number {
+  let flatness = FLATNESS
+  while (triangulate(ground, flatness).length > 3 * MOST_TRIANGLES) flatness *= 1.25
+  return flatness
+}
+
+/** Closed solid from the surface down to z = 0, true to the surface within about `flatness` mm. */
+export function terrainMesh(ground: Surface, flatness: number): Mesh {
+  const { cols, rows, size, z } = ground
+  const top = triangulate(ground, flatness)
+  const used = new Int32Array(cols * rows).fill(-1)
+  for (const v of top) used[v] = 0
+  const points: number[] = []
+  used.forEach((u, v) => {
+    if (u < 0) return
+    used[v] = points.length / 3
+    points.push(((v % cols) / (cols - 1)) * size[0], (Math.floor(v / cols) / (rows - 1)) * size[1], z[v])
+  })
+  const rim: number[] = []
+  const border = (v: number) => used[v] >= 0 && rim.push(used[v])
+  for (let c = 0; c < cols; c++) border(c)
+  for (let r = 1; r < rows; r++) border(r * cols + cols - 1)
+  for (let c = cols - 2; c >= 0; c--) border((rows - 1) * cols + c)
+  for (let r = rows - 2; r > 0; r--) border(r * cols)
+
+  const foot = points.length / 3
+  for (const v of rim) points.push(points[v * 3], points[v * 3 + 1], 0)
+  const centre = points.length / 3
+  points.push(size[0] / 2, size[1] / 2, 0)
+  const indices = new Uint32Array(top.length + rim.length * 9)
+  top.forEach((v, i) => (indices[i] = used[v]))
   rim.forEach((v, i) => {
     const j = (i + 1) % rim.length
-    triangle(v, top + i, top + j)
-    triangle(v, top + j, rim[j])
-    triangle(centre, top + j, top + i)
+    indices.set([v, foot + i, foot + j, v, foot + j, rim[j], centre, foot + j, foot + i], top.length + i * 9)
   })
-  return { positions, indices }
+  return { positions: Float32Array.from(points), indices }
 }

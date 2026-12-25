@@ -23,23 +23,26 @@ npm run dev
 
 1. **Find a place** and drag the frame over it. It covers 300 m to 100 km.
 2. **Set the size** in millimeters, square or rectangular. Check that it fits your bed, see [Print bed sizes](#print-bed-sizes).
-3. **Pick a color per layer.** Layers with the same color share a filament, so four slots are enough if you double up. Water lies 0.4 mm below the ground, streets and railways 0.2 mm above it. With a single filament both are doubled.
-4. **Build and download.** Open the 3MF in your slicer and set the filament colors there, because the file does not store them. Slice with 0.2 mm layers; all heights are rounded to that.
+3. **Pick a color per layer.** Layers with the same color become one part, so four filaments are enough if you double up. Water lies 0.4 mm below the ground, streets and railways 0.2 mm above it. In a single color both are doubled.
+4. **Build and download.** You get one 3MF with the colors in it, for filament, resin and full color inkjet printers alike. See [Printers and slicers](#printers-and-slicers).
 
 The front wall carries the name, coordinates and scale, and if you like the lowest and highest point above sea level, in meters or feet. Raise the letters, engrave them, or turn them off.
 
-Start small. A 60 mm tile shows how your colors and streets come out before you commit to a full bed, and mountain models can need several hundred filament changes. The app estimates the number before you download.
+Start small. A 60 mm tile shows how your colors and streets come out before you commit to a full bed.
 
-## Slicers
+## Printers and slicers
 
-There are two downloads, because Bambu Studio and Orca read part colors from a different place than PrusaSlicer. The app does not know your printer, so check where the model sits on the bed, or use Arrange.
+The model does not depend on a printer. It has far more detail than a 0.4 mm nozzle can print, and the slicer leaves out what your printer cannot do. Terrain has a point every 0.2 mm on models up to 205 mm, buildings keep features down to 0.2 mm, and streets are at least 0.5 mm wide so that they stay visible.
 
-| Slicer | Status |
+Each color is one closed mesh, and none of them overlap. The file stores the colors as the [3MF materials extension](https://github.com/3MFConsortium/spec_materials) defines them.
+
+| Software | What to expect |
 |---|---|
-| PrusaSlicer 2.9.1 | Slices from the command line, every part on its filament |
-| Bambu Studio 2.8.2 | Slices from the command line with P1S settings, every part on its filament |
-| OrcaSlicer 2.3.2-rc2 | Untested. Its command line crashes on every file |
-| Others, such as Cura | Untested. Expect to assign the colors yourself |
+| Bambu Studio 2.8.2 | Offers to match the colors to your filaments. Tested from the command line: every color gets its own filament |
+| OrcaSlicer | Gives each color its own filament slot. Set the filament colors yourself. Untested |
+| PrusaSlicer 2.9.1 | Ignores colors in a 3MF. Answer Yes when it asks whether to load a single object with multiple parts. The parts then get filaments 1, 2, 3 and so on, in the order the app lists them. Tested from the command line: it finds every part, and all are closed |
+| Resin | Pick One color. The model is then a single closed solid |
+| Full color inkjet and print services | Need support for 3MF with colors. Untested |
 
 ## Print bed sizes
 
@@ -59,8 +62,8 @@ The largest squares that fit, in mm. With several colors, this leaves room for t
 - Many buildings have no height in OpenStreetMap. They get 5 m.
 - Detailed buildings work up to 3 km. Switzerland and the Netherlands have surveyed roofs. Elsewhere the shapes come from volunteers, so landmarks are often detailed and ordinary houses are not.
 - Bridges get a deck from bank to bank. Arches, cables and towers show only where someone has mapped them as buildings.
-- Pitched roofs are guessed from the outline of small houses. They appear on maps up to about 1 km, where they are tall enough to print.
-- Mixed nozzle sizes are experimental. The detail adapts to the nozzle, but you have to assign nozzles in the slicer.
+- Pitched roofs are guessed from the outline of small houses. They appear on maps up to about 4 km, where they are tall enough to see.
+- Detail costs time. A city of 2 km builds in 10 to 20 seconds. A center full of surveyed houses, such as Amsterdam, can take a minute and give a file of 25 MB.
 - Satellite land cover fills blank spots only in the Alps (5 to 17° E, 43 to 48° N), on maps wider than about 4 km.
 
 ## How it works
@@ -81,7 +84,7 @@ Apart from the worker file, `src/core` has no browser code, so it also runs in N
 | `npm run build` | Builds the app into `dist` and the landing page into `dist/start` |
 | `npm run test:e2e` | Full flow in headless Chrome, with `npm run dev` running |
 | `npm run test:noise` | Checks that browser privacy noise cannot distort the terrain, with `npm run dev` running |
-| `npm run test:slicers` | Slices test files with the installed slicers (macOS) |
+| `npm run test:slicers` | Opens test files in the installed Bambu Studio and PrusaSlicer (macOS) |
 
 Scripts in `scripts/` refresh the land cover and the pictures above.
 

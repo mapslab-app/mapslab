@@ -41,7 +41,7 @@
         <div class="words">
           <h2 data-reveal>Take Amsterdam apart</h2>
           <p data-reveal>This is a real mapslab model: 2.4 km of the city, from the IJ to the canal ring. It is 208 mm wide and 13.2 mm tall.</p>
-          <p data-reveal>Every layer is its own part, so each one can have its own filament. Lift them and you see the pockets they sit in.</p>
+          <p data-reveal>Every layer is its own part, so each one can have its own color. Lift them and you see the pockets they sit in.</p>
           <div class="controls" id="controls" hidden>
             <label for="lift">Lift the layers</label>
             <input id="lift" type="range" min="0" max="100" value="0" />
@@ -56,7 +56,7 @@
               alt="The Amsterdam slab: canals in blue curve around the old center, with white houses, dark streets and the IJ behind the station." />
           </picture>
         </figure>
-        <ul class="filaments" aria-label="Layers in this model">
+        <ul class="layers" aria-label="Layers in this model">
           <li style="--c: #f2f2f2">Buildings</li>
           <li style="--c: #4a4a4a">Streets and label</li>
           <li style="--c: #234021">Forest</li>
@@ -83,12 +83,12 @@
           </li>
           <li data-reveal>
             <h3>Color the layers</h3>
-            <p>Layers with the same color share a filament slot, and the app lists the slots before you download.</p>
+            <p>Pick a color for each layer. Layers with the same color become one part.</p>
             <img src="./src/img/app-layers.webp" width="586" height="548" loading="lazy" alt="Layer list with a color for terrain, water, ice, rock, forest, grass, streets and buildings." />
           </li>
           <li data-reveal>
             <h3>Download the 3MF</h3>
-            <p>Open it in your slicer and set the filament colors there. The file keeps the parts and slots, but it does not store colors.</p>
+            <p>One file holds the model and its colors, for filament, resin and full color inkjet printers. Your slicer does the rest.</p>
           </li>
         </ol>
       </section>
@@ -126,7 +126,7 @@
         </figure>
         <figure class="tile matterhorn" data-reveal>
           <img src="./src/img/matterhorn.webp" srcset="./src/img/matterhorn-900.webp 900w, ./src/img/matterhorn.webp 1800w" sizes="(max-width: 47.99em) 100vw, 58vw" width="1800" height="1350" loading="lazy" alt="Slab of the Matterhorn in a single off-white." />
-          <figcaption><strong>Matterhorn, 6 km</strong> One filament works as well. You get relief instead of color.</figcaption>
+          <figcaption><strong>Matterhorn, 6 km</strong> One color works as well. You get relief instead of color.</figcaption>
         </figure>
         <figure class="tile zermatt" data-reveal>
           <img src="./src/img/zermatt.webp" srcset="./src/img/zermatt-900.webp 900w, ./src/img/zermatt.webp 1800w" sizes="(max-width: 47.99em) 100vw, 42vw" width="1800" height="1350" loading="lazy" alt="Slab of the mountains around Zermatt with green valleys, rock and ice." />

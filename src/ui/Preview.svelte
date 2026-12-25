@@ -2,10 +2,10 @@
   import { onMount } from 'svelte'
   import * as THREE from 'three'
   import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-  import type { Part, Tool } from '../core/types'
+  import type { Part } from '../core/types'
 
-  type Props = { parts: Part[]; tools: Tool[]; size: [number, number] }
-  let { parts, tools, size }: Props = $props()
+  type Props = { parts: Part[]; size: [number, number] }
+  let { parts, size }: Props = $props()
 
   let container: HTMLDivElement
   const scene = new THREE.Scene()
@@ -35,11 +35,10 @@
 
   $effect(() => {
     empty(model)
-    for (const { mesh, toolId } of parts) {
+    for (const { mesh, color } of parts) {
       const geometry = new THREE.BufferGeometry()
       geometry.setAttribute('position', new THREE.BufferAttribute(mesh.positions, 3))
       geometry.setIndex(new THREE.BufferAttribute(mesh.indices, 1))
-      const color = tools.find((t) => t.id === toolId)?.color ?? '#cccccc'
       model.add(new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color, roughness: 0.85, flatShading: true })))
     }
     draw()

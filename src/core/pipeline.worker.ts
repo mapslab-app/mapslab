@@ -15,11 +15,11 @@ import { worldCover } from '../sources/worldcover'
 import { write3mf } from './3mf'
 import { once } from './once'
 import { buildModel, type Result, type Settings } from './pipeline'
-import type { Dialect, ModelInfo } from './types'
+import type { ModelInfo } from './types'
 
 export type Request =
   | { id: number; type: 'build'; settings: Settings }
-  | { id: number; type: 'export'; info: ModelInfo; dialect: Dialect; origin: [number, number] }
+  | { id: number; type: 'export'; info: ModelInfo }
 export type Reply = { id: number } & ({ result: Result } | { file: Uint8Array<ArrayBuffer> } | { error: string })
 
 const fonts = once(() => Promise.all([latin, latinExt, cyrillic, greek, vietnamese].map(async (url) => {
@@ -50,7 +50,7 @@ self.onmessage = async ({ data }: MessageEvent<Request>) => {
       postMessage({ id: data.id, result: model } satisfies Reply)
     } else {
       if (!model) throw new Error('Build a model first')
-      const file = write3mf(model.parts, data.info, data.dialect, data.origin)
+      const file = write3mf(await wasm(), model.parts, data.info)
       postMessage({ id: data.id, file } satisfies Reply, { transfer: [file.buffer] })
     }
   } catch (error) {

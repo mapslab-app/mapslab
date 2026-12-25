@@ -1,18 +1,15 @@
 import type { Unit } from '../core/label'
 import { ROLES, type Role } from '../core/types'
 
-export const NOZZLES = [0.2, 0.4, 0.6, 0.8]
 /** Limits for each side of the model, in mm. */
 export const SIZE = { min: 50, max: 1000 }
 
-export type Layer = { on: boolean; color: string; nozzle: number }
+export type Layer = { on: boolean; color: string }
 export type Saved = {
   center: [number, number]; ground: number; rotation: number
   /** Width and depth of the model in mm. The depth only counts when `square` is off. */
   size: [number, number]; square: boolean
   colors: 'multi' | 'single'
-  /** Each layer has its own nozzle size. When off, all use the one of the terrain. */
-  mixedNozzles: boolean
   /** An empty title means: use the name of the place. */
   label: { on: boolean; title: string; heights: boolean; unit: Unit; color: string; raise: number }
   place: {
@@ -20,23 +17,23 @@ export type Saved = {
     /** Set for looked-up names: 10 is a town, 5 a state. Searched names have none and stay. */
     level?: number
   } | null
-  layers: Record<Role, Layer>; exaggeration: number; buildingScale: number; layerHeight: number
+  layers: Record<Role, Layer>; exaggeration: number; buildingScale: number
   fillBlanks: boolean
   detail: boolean
   roofs: boolean
 }
 
-const layer = (color: string): Layer => ({ on: true, color, nozzle: 0.4 })
+const layer = (color: string): Layer => ({ on: true, color })
 export const defaults: Saved = {
   center: [11.3933, 47.2682], ground: 2000, rotation: 0, size: [208, 208], square: true,
-  colors: 'multi', mixedNozzles: false,
+  colors: 'multi',
   layers: {
     terrain: layer('#d9cdb4'), water: layer('#3c82c8'), ice: layer('#f2f2f2'), rock: layer('#8f8c88'),
     forest: layer('#3f6b3a'), grass: layer('#8db56b'),
     road: layer('#4a4a4a'), building: layer('#f2f2f2'),
   },
   label: { on: true, title: '', heights: true, unit: 'm', color: '#4a4a4a', raise: 0.6 }, place: null,
-  exaggeration: 1, buildingScale: 1, layerHeight: 0.2, fillBlanks: true, detail: true, roofs: true,
+  exaggeration: 1, buildingScale: 1, fillBlanks: true, detail: true, roofs: true,
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -70,7 +67,6 @@ export function readSaved(input: unknown): Saved {
     size: pair(s.size, [SIZE.min, SIZE.max], [SIZE.min, SIZE.max]) ?? [width, width],
     square: flag(s.square, d.square),
     colors: oneOf(s.colors, ['multi', 'single'], d.colors),
-    mixedNozzles: flag(s.mixedNozzles, d.mixedNozzles),
     label: {
       on: flag(label.on, d.label.on),
       title: text(label.title, 60),
@@ -83,11 +79,10 @@ export function readSaved(input: unknown): Saved {
     layers: Object.fromEntries(ROLES.map((role) => {
       const l = fields(layers[role])
       const base = d.layers[role]
-      return [role, { on: role === 'terrain' || flag(l.on, base.on), color: color(l.color, base.color), nozzle: oneOf(l.nozzle, NOZZLES, base.nozzle) }]
+      return [role, { on: role === 'terrain' || flag(l.on, base.on), color: color(l.color, base.color) }]
     })) as Record<Role, Layer>,
     exaggeration: number(s.exaggeration, 0.5, 5, d.exaggeration),
     buildingScale: number(s.buildingScale, 0.5, 3, d.buildingScale),
-    layerHeight: number(s.layerHeight, 0.05, 0.6, d.layerHeight),
     fillBlanks: flag(s.fillBlanks, d.fillBlanks),
     detail: flag(s.detail, d.detail),
     roofs: flag(s.roofs, d.roofs),

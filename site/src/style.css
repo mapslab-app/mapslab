@@ -1,7 +1,7 @@
 @font-face { font-family: 'Noto Sans'; font-weight: 400; font-display: swap; src: url('@fontsource/noto-sans/files/noto-sans-latin-400-normal.woff2') format('woff2'); }
 @font-face { font-family: 'Noto Sans'; font-weight: 700; font-display: swap; src: url('@fontsource/noto-sans/files/noto-sans-latin-700-normal.woff2') format('woff2'); }
 
-/* The colors are the app's default filaments. The wall is the terrain filament as lit in the hero render. */
+/* The colors are the app's defaults. The wall is the terrain color as lit in the hero render. */
 :root {
   --sky: #c9dcea; --wall: #bcb29c; --earth: #d9cdb4; --water: #3c82c8; --forest: #3f6b3a; --grass: #8db56b;
   --road: #4a4a4a; --house: #f2f2f2; --ink: #262626; --action: #1f5c99;
@@ -55,11 +55,11 @@ p { max-width: 36em; text-wrap: pretty; }
 .stage canvas { position: absolute; inset: 0; cursor: grab; }
 .stage canvas:active { cursor: grabbing; }
 .stage.is-live picture { visibility: hidden; }
-.filaments { display: grid; grid-template-columns: repeat(2, 1fr); margin-inline: calc(var(--margin) * -1); font-weight: 700; }
-.filaments li { background: var(--c); color: var(--ink); padding: 1rem var(--margin); }
-.filaments li:nth-child(2), .filaments li:nth-child(3) { color: #fff; }
+.layers { display: grid; grid-template-columns: repeat(2, 1fr); margin-inline: calc(var(--margin) * -1); font-weight: 700; }
+.layers li { background: var(--c); color: var(--ink); padding: 1rem var(--margin); }
+.layers li:nth-child(2), .layers li:nth-child(3) { color: #fff; }
 
-.filaments li:nth-child(5) { color: #000; }
+.layers li:nth-child(5) { color: #000; }
 
 .how { padding: var(--section) var(--margin); display: grid; gap: 2.5rem; }
 .how .map { margin-inline: calc(var(--margin) * -1); }
@@ -99,8 +99,8 @@ p { max-width: 36em; text-wrap: pretty; }
 }
 @media (min-width: 48em) {
   .stage { aspect-ratio: 1000 / 760; }
-  .filaments { grid-column: 1 / -1; grid-template-columns: repeat(6, 1fr); }
-  .filaments li { padding-block: 1.4rem; }
+  .layers { grid-column: 1 / -1; grid-template-columns: repeat(6, 1fr); }
+  .layers li { padding-block: 1.4rem; }
   .how { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); column-gap: 4vw; row-gap: 4rem; align-items: start; }
   .how h2 { grid-column: 1 / -1; }
   .how .map { position: sticky; top: 0; margin-right: 0; }

@@ -1,14 +1,19 @@
 import type { CrossSection, Manifold, ManifoldToplevel } from 'manifold-3d'
+import { FLOOR } from './fine'
 import type { Arena } from './layers'
 import { gridPoints, heightAt, type Surface } from './terrain'
 
 /** Thickness of a real bridge deck, in metres. */
 const DECK = 1.5
-/** Decks longer than this get piers, so the printer never spans much more, in mm. */
+/** Thinner decks would break, in mm. */
+const THINNEST = 0.6
+/** A lower gap under a deck fills up in most printers, in mm. */
+const LOWEST_GAP = 0.4
+/** Decks longer than this get piers, so nothing hangs in the air much further, in mm. */
 const SPAN = 15
 const PIER = 1.2
 
-export type BridgeOptions = { mmPerMeter: number; layerHeight: number; /** Height of the streets above the ground, in mm. */ raise: number; embed: number }
+export type BridgeOptions = { mmPerMeter: number; /** Height of the streets above the ground, in mm. */ raise: number; embed: number }
 
 /** Decks from bank to bank. Without them streets would dive to the river, because terrain data leaves bridges out. */
 export function bridgeDecks(wasm: ManifoldToplevel, arena: Arena, area: CrossSection, ground: Surface, o: BridgeOptions): Manifold[] {
@@ -24,7 +29,7 @@ export function bridgeDecks(wasm: ManifoldToplevel, arena: Arena, area: CrossSec
       (Math.abs(along(p) - end) < Math.max(0.8, (to - from) * 0.05) ? Math.max(top, heightAt(ground, ...p)) : top), -Infinity)
     const [start, slope] = [bank(from), (bank(to) - bank(from)) / (to - from)]
     const deck = (p: ArrayLike<number>) => start + (along(p) - from) * slope + o.raise
-    const thickness = Math.max(3 * o.layerHeight, DECK * o.mmPerMeter)
+    const thickness = Math.max(THINNEST, DECK * o.mmPerMeter)
 
     const { min, max } = outline.bounds()
     const grid = gridPoints(ground, min, max)
@@ -32,13 +37,13 @@ export function bridgeDecks(wasm: ManifoldToplevel, arena: Arena, area: CrossSec
     const under = [...corners, ...grid.filter((_, i) => winding[i])]
     const low = under.reduce((least, p) => Math.min(least, heightAt(ground, ...p)), Infinity)
     const gap = under.reduce((most, p) => Math.max(most, deck(p) - thickness - heightAt(ground, ...p)), -Infinity)
-    const floor = Math.max(o.layerHeight, low - o.embed)
+    const floor = Math.max(FLOOR, low - o.embed)
     const top = Math.max(deck([ux * from, uy * from]), deck([ux * to, uy * to])) + 1
     const sloped = (z0: (p: ArrayLike<number>) => number) => arena.keep(arena.keep(outline.extrude(1)).warp((v) => {
       v[2] = v[2] > 0.5 ? deck(v) : z0(v)
     }))
     // Too low for a gap that would survive printing: a solid causeway.
-    if (gap < 2 * o.layerHeight) return [sloped(() => Math.min(floor, start - thickness))]
+    if (gap < LOWEST_GAP) return [sloped(() => Math.min(floor, start - thickness))]
     const solids = [sloped((p) => deck(p) - thickness)]
     const piers = Math.floor((to - from) / SPAN)
     for (let i = 1; i <= piers; i++) {

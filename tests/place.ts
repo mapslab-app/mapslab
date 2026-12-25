@@ -12,7 +12,7 @@ export function checkPlace(name: keyof typeof PLACES, tallerThan: number, roles:
     const start = performance.now()
     const chosen = settings(PLACES[name], ground, 180, over)
     const { size } = chosen.frame
-    const { parts, height, swaps, timings } = await buildModel(wasm, { ...sources, details }, chosen)
+    const { parts, height, timings } = await buildModel(wasm, { ...sources, details }, chosen)
     const built = performance.now()
     expect(parts.map((p) => p.role)).toEqual(expect.arrayContaining(['terrain', 'label', ...roles]))
     expect(height).toBeGreaterThan(tallerThan)
@@ -32,7 +32,7 @@ export function checkPlace(name: keyof typeof PLACES, tallerThan: number, roles:
     for (const solid of [...solids, union]) solid.delete()
     mkdirSync('tests/out', { recursive: true })
     writeFileSync(`tests/out/${name}-${size.join('x')}.json`, JSON.stringify({
-      timings, height, swaps, build: built - start, check: performance.now() - built, overlap: (sum - joined) / joined,
+      timings, height, build: built - start, check: performance.now() - built, overlap: (sum - joined) / joined,
       triangles: Object.fromEntries(parts.map((p) => [p.role, p.mesh.indices.length / 3])),
     }))
     expect(Math.abs(sum - joined) / joined).toBeLessThan(1e-4)

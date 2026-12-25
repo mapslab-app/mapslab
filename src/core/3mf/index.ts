@@ -1,12 +1,33 @@
-import type { Dialect, ModelInfo, Part } from '../types'
-import { bambuEntries } from './bambu'
+import type { ManifoldToplevel } from 'manifold-3d'
+import { Arena } from '../layers'
+import { solidOf, toMesh } from '../solids'
+import type { Mesh, ModelInfo, Part } from '../types'
+import { modelEntries } from './model'
 import { pack } from './package'
-import { prusaEntries } from './prusa'
 
-/** `origin` is where the model's front left corner lands on the bed, in mm. */
-export function write3mf(parts: Part[], info: ModelInfo, dialect: Dialect, origin: [number, number]) {
-  const solid = parts.filter((p) => p.mesh.indices.length)
-  if (!solid.length) throw new Error('There is nothing to export')
-  const entries = dialect === 'bambu' ? bambuEntries : prusaEntries
-  return pack(entries(solid, info, origin))
+/** Everything of one color, as one solid. */
+export type Body = { name: string; color: string; mesh: Mesh }
+
+/** Parts of the same color become one solid, so a model in a single color has no walls inside. */
+export function bodies(wasm: ManifoldToplevel, parts: Part[]): Body[] {
+  const byColor = new Map<string, Part[]>()
+  for (const part of parts) {
+    if (part.mesh.indices.length) byColor.set(part.color, [...(byColor.get(part.color) ?? []), part])
+  }
+  return [...byColor].map(([color, own]) => {
+    const name = own.map((p) => p.name).join(', ')
+    if (own.length === 1) return { name, color, mesh: own[0].mesh }
+    const arena = new Arena()
+    try {
+      return { name, color, mesh: toMesh(arena.keep(wasm.Manifold.union(own.map((p) => arena.keep(solidOf(wasm, p.mesh)))))) }
+    } finally {
+      arena.free()
+    }
+  })
+}
+
+export function write3mf(wasm: ManifoldToplevel, parts: Part[], info: ModelInfo) {
+  const colored = bodies(wasm, parts)
+  if (!colored.length) throw new Error('There is nothing to export')
+  return pack(modelEntries(colored, info))
 }

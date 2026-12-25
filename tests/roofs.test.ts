@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { FEATURE } from '../src/core/fine'
 import { Arena, layoutAreas } from '../src/core/layers'
 import { guessRoofs, roofRange, type Roof } from '../src/core/roofs'
 import { buildSolids } from '../src/core/solids'
@@ -8,7 +9,6 @@ import { manifold } from './helpers'
 
 /** 200 mm for 500 m of ground. */
 const k = 0.4
-const RIDGE = 0.84
 
 /** A block in metres around a center in mm, turned by `degrees`. */
 function block(width: number, depth: number, height = 6, center: [number, number] = [100, 100], degrees = 0): Building {
@@ -19,7 +19,7 @@ function outline(ring: Ring, height = 6, [cx, cy]: [number, number] = [100, 100]
   return { height, rings: [ring.map(([x, y]) => [cx + k * (x * c - y * s), cy + k * (x * s + y * c)])] }
 }
 const roofsOn = (...buildings: Building[]): Roof[] => [...guessRoofs(buildings, {
-  mmPerMeter: k, buildingScale: 1, layerHeight: 0.2, minFeature: RIDGE, clip: (ring) => [ring],
+  mmPerMeter: k, buildingScale: 1, clip: (ring) => [ring],
 }).values()].flat()
 const direction = ({ along: [x, y] }: Roof) => ((Math.atan2(y, x) * 180) / Math.PI + 180) % 180
 
@@ -29,19 +29,19 @@ async function solid(buildings: Building[], roofs: boolean) {
   const none = { water: [], ice: [], rock: [], forest: [], grass: [], streams: [], roads: [] }
   const all = <T>(value: T) => Object.fromEntries(ROLES.map((role) => [role, value])) as Record<Role, T>
   const areas = layoutAreas(wasm, arena, { ...none, buildings }, {
-    size: [200, 200], rim: 1.26, mmPerMeter: k, minFeature: all(RIDGE), enabled: all(true),
-    heightStep: 0.2, buildingScale: 1, roofs, cover: null, detailed: null, bridges: false,
+    size: [200, 200], rim: 1.26, mmPerMeter: k, enabled: all(true),
+    buildingScale: 1, roofs, cover: null, detailed: null, bridges: false,
   })
   const ground = { cols: 21, rows: 21, size: [200, 200] as [number, number], z: new Float32Array(441).fill(2) }
   const { building } = buildSolids(wasm, arena, ground, areas, null, { buildings: [], bridges: [] }, {
-    inlays: all({ depth: 0.6, raise: 0 }), skin: 0.84, embed: 0.6, layerHeight: 0.2,
+    inlays: all({ depth: 0.6, raise: 0 }), embed: 0.6,
   })
   const { min, max } = building!.boundingBox()
-  /** Share of each layer above the walls that is wide enough to print. */
+  /** Share of each layer above the walls that is as wide as the finest feature. */
   const printable = []
   for (let z = 4.5; z < max[2]; z += 0.2) {
     const slice = arena.keep(building!.slice(z))
-    const wide = arena.keep(arena.keep(slice.offset(-0.4, 'Miter', 2)).offset(0.4, 'Miter', 2))
+    const wide = arena.keep(arena.keep(slice.offset(-0.09, 'Miter', 2)).offset(0.09, 'Miter', 2))
     printable.push(wide.area() / slice.area())
   }
   const result = { status: building!.status(), volume: building!.volume(), min, max, printable }
@@ -52,7 +52,7 @@ async function solid(buildings: Building[], roofs: boolean) {
 it('puts the ridge along the longer side', () => {
   const [roof] = roofsOn(block(8, 12))
   expect(direction(roof)).toBeCloseTo(90)
-  expect(roof).toMatchObject({ rise: expect.closeTo(1.2), ridge: RIDGE })
+  expect(roof).toMatchObject({ rise: expect.closeTo(1.2), ridge: FEATURE })
   expect(roof.halfLength).toBeCloseTo(6 * k)
   expect(roof.halfWidth).toBeCloseTo(4 * k)
 })
@@ -89,7 +89,7 @@ it('adds the roof on top of the mapped height', async () => {
   expect(flat.max[2]).toBeCloseTo(4.4)
   expect(pitched.max[2]).toBeCloseTo(4.4 + 1.2)
   const [width, length, rise] = [8 * k, 12 * k, 1.2]
-  expect(pitched.volume - flat.volume).toBeCloseTo((length * rise * (width + RIDGE)) / 2, 2)
+  expect(pitched.volume - flat.volume).toBeCloseTo((length * rise * (width + FEATURE)) / 2, 2)
   expect(Math.min(...pitched.printable)).toBeGreaterThan(0.99)
 })
 
@@ -102,8 +102,8 @@ it('ends the roof where the frame cuts the house', async () => {
   expect(Math.min(...printable)).toBeGreaterThan(0.99)
 })
 
-it('skips roofs that would print as less than three layers', () => {
-  expect(roofRange(208, 1, 0.2, RIDGE)).toBeGreaterThan(1000)
-  expect(roofRange(208, 1, 0.2, RIDGE)).toBeLessThan(1500)
-  expect(roofRange(208, 1, 0.1, RIDGE)).toBeGreaterThan(roofRange(208, 1, 0.3, RIDGE))
+it('skips roofs too low to see', () => {
+  expect(roofRange(208, 1)).toBeGreaterThan(4000)
+  expect(roofRange(208, 1)).toBeLessThan(4500)
+  expect(roofRange(208, 0.5)).toBeLessThan(roofRange(208, 1))
 })

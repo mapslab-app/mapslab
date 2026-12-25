@@ -1,9 +1,8 @@
 import type { Settings } from '../core/pipeline'
-import { lineWidthFor, minFeature } from '../core/printability'
 import { roofRange } from '../core/roofs'
 import { describePlace } from '../core/label'
 import { hasBuildings, scaleOf, toMercator, EARTH, type Frame } from '../core/project'
-import { ROLES, type Role, type Tool } from '../core/types'
+import { ROLES, type Role } from '../core/types'
 import { DETAIL_RANGE } from '../core/range'
 import { readSaved, type Saved } from './saved'
 
@@ -24,38 +23,14 @@ export const openLink = () => Object.assign(app, restore())
 
 export const saveToUrl = () => history.replaceState(null, '', `#${encodeURIComponent(JSON.stringify(app))}`)
 
-/** Layers with the same color and nozzle share a filament slot. */
-const slots = $derived.by(() => {
-  const { terrain } = app.layers
-  const mixed = app.mixedNozzles && app.colors === 'multi'
-  const tools: Tool[] = []
-  const assign = {} as Record<Role, number | null>
-  for (const role of ROLES) {
-    const chosen = app.layers[role]
-    if (!chosen.on && role !== 'terrain') {
-      assign[role] = null
-      continue
-    }
-    assign[role] = slotFor(app.colors === 'single' ? terrain.color : chosen.color, mixed ? chosen.nozzle : terrain.nozzle)
-  }
-  const label = app.label.on ? slotFor(app.colors === 'single' ? terrain.color : app.label.color, terrain.nozzle) : null
-  return { tools, assign, label }
-
-  function slotFor(color: string, nozzle: number): number {
-    const same = tools.find((t) => t.color === color && t.nozzle === nozzle)
-    if (same) return same.id
-    return tools.push({ id: tools.length + 1, color, nozzle, lineWidth: lineWidthFor(nozzle) })
-  }
-})
+const single = $derived(app.colors === 'single')
+const colorOf = (color: string) => (single ? app.layers.terrain.color : color)
 
 const size = $derived<[number, number]>([app.size[0], app.square ? app.size[0] : app.size[1]])
 const frame = $derived<Frame>({ center: app.center, rotation: app.rotation, size, groundWidth: app.ground })
 
-/** The widest area where pitched roofs can be printed, or 0 without buildings. */
-const roofLimit = $derived.by(() => {
-  const tool = slots.tools.find((t) => t.id === slots.assign.building)
-  return tool ? roofRange(size[0], app.buildingScale, app.layerHeight, minFeature(tool)) : 0
-})
+/** The widest area where pitched roofs still show, or 0 without buildings. */
+const roofLimit = $derived(app.layers.building.on ? roofRange(size[0], app.buildingScale) : 0)
 
 /** Wide areas are named after their region. */
 const nameLevel = $derived(app.ground <= 40_000 ? 10 : 5)
@@ -71,40 +46,39 @@ const placeName = $derived.by(() => {
 export const plan = {
   get detailRange() { return DETAIL_RANGE / Math.max(1, size[1] / size[0]) },
   /** Flush letters in the color of the wall cannot be seen. */
-  get labelHidden() { return app.label.on && app.label.raise === 0 && slots.label === slots.assign.terrain },
+  get labelHidden() { return app.label.on && app.label.raise === 0 && colorOf(app.label.color) === app.layers.terrain.color },
   get nameLevel() { return nameLevel },
   get hasBuildings() { return hasBuildings(frame) },
   get roofLimit() { return roofLimit },
   get placeName() { return placeName },
-  get tools() { return slots.tools },
   get size() { return size },
   get frame() { return frame },
   get scale() { return scaleOf(frame) },
 }
 
 export function currentSettings(): Settings {
-  const single = app.colors === 'single'
   return $state.snapshot({
     frame,
-    tools: slots.tools,
-    assign: slots.assign,
-    // Water lies below the ground, streets and railways above it. With one filament the relief has to do all the work.
+    colors: Object.fromEntries(ROLES.map((role) => {
+      const { on, color } = app.layers[role]
+      return [role, on || role === 'terrain' ? colorOf(color) : null]
+    })) as Record<Role, string | null>,
+    // Water lies below the ground, streets and railways above it. In one color the relief has to do all the work.
     inlays: {
       water: { depth: single ? 1 : 0.8, raise: single ? -0.8 : -0.4 },
       ice: { depth: 0.6, raise: 0 }, rock: { depth: 0.6, raise: 0 },
       forest: { depth: 0.6, raise: 0 }, grass: { depth: 0.6, raise: 0 },
       road: { depth: 0.6, raise: single ? 0.4 : 0.2 },
     },
-    label: slots.label !== null ? {
+    label: app.label.on ? {
       title: app.label.title.trim() || placeName,
       detail: describePlace(app.center, scaleOf(frame)),
       heights: app.label.heights ? app.label.unit : null,
-      toolId: slots.label,
+      color: colorOf(app.label.color),
       raise: app.label.raise,
     } : null,
     fillBlanks: app.fillBlanks,
     detail: app.detail,
-    layerHeight: app.layerHeight,
     base: 2,
     exaggeration: app.exaggeration,
     buildingScale: app.buildingScale,

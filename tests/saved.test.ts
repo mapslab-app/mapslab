@@ -4,9 +4,10 @@ import { write3mf } from '../src/core/3mf'
 import { once } from '../src/core/once'
 import type { Part } from '../src/core/types'
 import { defaults, fileInfo, readSaved } from '../src/ui/saved'
+import { manifold } from './helpers'
 
 it('reads its own links back unchanged', () => {
-  const mine = { ...defaults, center: [-73.9, 40.7], ground: 20_000, size: [120, 80], square: false, mixedNozzles: true,
+  const mine = { ...defaults, center: [-73.9, 40.7], ground: 20_000, size: [120, 80], square: false,
     place: { name: 'Manhattan', at: [-73.9, 40.7], level: 10 }, label: { on: false, title: 'Mine', heights: true, unit: 'ft', color: '#c8431d', raise: -0.4 } }
   expect(readSaved(JSON.parse(JSON.stringify(mine)))).toEqual(mine)
 })
@@ -20,24 +21,23 @@ it('replaces everything a hostile link gets wrong', () => {
     exaggeration: NaN, buildingScale: '2', layerHeight: 0, fillBlanks: 0, roofs: 'no', __proto__: { a: 1 },
   }
   expect(readSaved(hostile)).toEqual(defaults)
-  expect(readSaved({ layers: { terrain: { on: false, color: '#F2F2F2' } } }).layers.terrain).toEqual({ on: true, color: '#f2f2f2', nozzle: 0.4 })
+  expect(readSaved({ layers: { terrain: { on: false, color: '#F2F2F2' } } }).layers.terrain).toEqual({ on: true, color: '#f2f2f2' })
   expect(readSaved({ mm: 120, printer: 'old', shape: 'square' }).size).toEqual([120, 120])
   expect(readSaved({ label: { title: 'a'.repeat(500) } }).label.title).toHaveLength(60)
 })
 
-it('writes no location into the file when the label is off', () => {
+it('writes no location into the file when the label is off', async () => {
+  const wasm = await manifold()
   const at = { center: [11.3933, 47.2682] as [number, number] }
   const triangle = { positions: new Float32Array(9), indices: new Uint32Array([0, 1, 2]) }
-  const parts: Part[] = [{ role: 'terrain', name: 'Terrain', toolId: 1, mesh: triangle }]
-  const contents = (on: boolean, dialect: 'bambu' | 'prusa') => {
+  const parts: Part[] = [{ role: 'terrain', name: 'Terrain', color: '#d9cdb4', mesh: triangle }]
+  const contents = (on: boolean) => {
     const info = fileInfo({ ...at, label: { ...defaults.label, on, title: 'Secret place' } }, 'Innsbruck')
-    const files = unzipSync(write3mf(parts, { ...info, attribution: ['Test'] }, dialect, [0, 0]))
+    const files = unzipSync(write3mf(wasm, parts, { ...info, attribution: ['Test'] }))
     return info.title + Object.values(files).map((f) => strFromU8(f)).join('')
   }
-  for (const dialect of ['bambu', 'prusa'] as const) {
-    expect(contents(false, dialect)).not.toMatch(/Secret|Innsbruck|47\.26|11\.39|openstreetmap\.org\/#map/)
-    expect(contents(true, dialect)).toMatch(/Secret place[^]*47\.26820\/11\.39330/)
-  }
+  expect(contents(false)).not.toMatch(/Secret|Innsbruck|47\.26|11\.39|openstreetmap\.org\/#map/)
+  expect(contents(true)).toMatch(/Secret place[^]*47\.26820\/11\.39330/)
 })
 
 it('tries again after a failed load and then keeps the result', async () => {

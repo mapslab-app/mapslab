@@ -1,8 +1,6 @@
 <script lang="ts">
-  import { placeOnBed } from '../core/bed'
   import type { Result } from '../core/pipeline'
   import { onMap } from '../core/project'
-  import type { Dialect } from '../core/types'
   import LabelPanel from './LabelPanel.svelte'
   import LayerPanel from './LayerPanel.svelte'
   import MapPicker from './MapPicker.svelte'
@@ -21,11 +19,8 @@
   let searching = $state(false)
   let message = $state('')
   let view = $state<'map' | 'model'>('map')
-  let busy = $state<'' | 'build' | Dialect>('')
+  let busy = $state<'' | 'build' | 'export'>('')
   let model = $state.raw<{ result: Result; settings: string; size: [number, number] }>()
-
-  // PrusaSlicer reads part colors from a different place than Bambu Studio and Orca, so one file cannot serve both.
-  const SLICERS: [Dialect, string][] = [['bambu', 'Bambu or Orca'], ['prusa', 'PrusaSlicer']]
 
   let started = false
   $effect(() => {
@@ -113,13 +108,13 @@
     }
   }
 
-  async function download(dialect: Dialect) {
+  async function download() {
     if (!model) return
-    busy = dialect
+    busy = 'export'
     message = ''
     try {
       const info = fileInfo(app, plan.placeName)
-      const file = await export3mf({ ...info, attribution: model.result.attribution }, dialect, placeOnBed(dialect, model.size))
+      const file = await export3mf({ ...info, attribution: model.result.attribution })
       const link = document.createElement('a')
       link.href = URL.createObjectURL(new Blob([file], { type: 'model/3mf' }))
       link.download = `${info.title.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '') || 'mapslab'}-${model.size.join('x')}mm.3mf`
@@ -201,24 +196,18 @@
   <footer>
     {#if message}<p class="warn" role="alert">{message}</p>{/if}
     {#if model && !stale}
-      {const tools = $derived(model.result.tools)}
+      {const colors = $derived([...new Set(model.result.parts.map((p) => p.color))])}
       <details open={innerWidth > 760}>
-        <summary>{model.result.height.toFixed(1)} mm tall, {tools.length} filament{tools.length > 1 ? 's' : ''}{#if model.result.swaps}, up to {model.result.swaps} changes{/if}</summary>
-        <ol class="slots" aria-label="Filament slots">
-          {#each tools as tool (tool.id)}
-            <li><i style:background={tool.color}></i>{tool.id}. {model.result.parts.filter((p) => p.toolId === tool.id).map((p) => p.name).join(', ')}</li>
+        <summary>{model.result.height.toFixed(1)} mm tall, {colors.length} color{colors.length > 1 ? 's' : ''}</summary>
+        <ol class="colors" aria-label="Colors">
+          {#each colors as color, i (color)}
+            <li><i style:background={color}></i>{i + 1}. {model.result.parts.filter((p) => p.color === color).map((p) => p.name).join(', ')}</li>
           {/each}
         </ol>
-        {#if tools.length > 4}<p class="note">Too many filaments? Layers with the same color share one.</p>{/if}
       </details>
       {#if model.result.detail}<p class="note">Building shapes: {model.result.detail}</p>{/if}
       {#if model.result.missing}<p class="warn">The label font lacks: {model.result.missing}. Type the name in Latin letters.</p>{/if}
-      <div class="downloads">
-        <span>Download 3MF for</span>
-        {#each SLICERS as [dialect, name] (dialect)}
-          <button class="main" aria-label="Download for {name}" disabled={!!busy} onclick={() => download(dialect)}>{busy === dialect ? 'Writing…' : name}</button>
-        {/each}
-      </div>
+      <button class="main" disabled={!!busy} onclick={download}>{busy === 'export' ? 'Writing…' : 'Download 3MF'}</button>
     {:else}
       <button class="main" disabled={!!busy} onclick={run}>
         {busy === 'build' ? 'Building model…' : stale ? 'Rebuild model' : 'Build model'}
@@ -231,7 +220,7 @@
   <div class={['pane', { hidden: view !== 'map' }]}><MapPicker bind:this={picker} /></div>
   {#if model}
     <div class={['pane', { hidden: view !== 'model' }]}>
-      <Preview parts={model.result.parts} tools={model.result.tools} size={model.size} />
+      <Preview parts={model.result.parts} size={model.size} />
       <p class="credits">
         <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> ·
         <a href="https://openmaptiles.org">© OpenMapTiles</a> ·

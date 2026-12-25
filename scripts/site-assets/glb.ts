@@ -13,8 +13,9 @@ type View = { buffer: 0 | 1; byteOffset: number; byteLength: number; byteStride?
  * Writes the print parts as one GLB: the same triangles, with positions rounded to 1/16383 of the longest side
  * and packed with meshopt. Each part stays its own node, in millimetres with z up.
  */
-export async function toGlb({ parts, tools }: Result, attribution: string[]): Promise<Uint8Array> {
+export async function toGlb({ parts }: Result, attribution: string[]): Promise<Uint8Array> {
   await MeshoptEncoder.ready
+  const colors = [...new Set(parts.map((p) => p.color))]
   const extent = parts.reduce((top, { mesh }) => mesh.positions.reduce((a, b) => Math.max(a, b), top), 0)
   const step = extent / 16383
   const chunks: Uint8Array[] = []
@@ -39,7 +40,7 @@ export async function toGlb({ parts, tools }: Result, attribution: string[]): Pr
     return views.length - 1
   }
 
-  const meshes = parts.map(({ name, toolId, mesh }) => {
+  const meshes = parts.map(({ name, color, mesh }) => {
     const indices = mesh.indices.slice()
     const [remap, unique] = MeshoptEncoder.reorderMesh(indices, true, true)
     const quantized = new Int16Array(unique * 4)
@@ -58,7 +59,7 @@ export async function toGlb({ parts, tools }: Result, attribution: string[]): Pr
     accessors.push({ bufferView: view(MeshoptEncoder.encodeVertexBuffer(bytes, unique, 8), 'ATTRIBUTES', unique, 8), componentType: 5122, count: unique, type: 'VEC3', min, max })
     const index = new Uint8Array(indices.buffer, indices.byteOffset, indices.byteLength)
     accessors.push({ bufferView: view(MeshoptEncoder.encodeIndexBuffer(index, indices.length, 4), 'TRIANGLES', indices.length, 4), componentType: 5125, count: indices.length, type: 'SCALAR' })
-    return { name, primitives: [{ attributes: { POSITION: accessors.length - 2 }, indices: accessors.length - 1, material: toolId - 1 }] }
+    return { name, primitives: [{ attributes: { POSITION: accessors.length - 2 }, indices: accessors.length - 1, material: colors.indexOf(color) }] }
   })
 
   const json = JSON.stringify({
@@ -69,7 +70,7 @@ export async function toGlb({ parts, tools }: Result, attribution: string[]): Pr
     scenes: [{ nodes: meshes.map((_, i) => i) }],
     nodes: meshes.map(({ name }, mesh) => ({ name, mesh, scale: [step, step, step] })),
     meshes, accessors, bufferViews: views,
-    materials: tools.map(({ color }) => ({ pbrMetallicRoughness: { baseColorFactor: [...linear(color), 1], metallicFactor: 0 } })),
+    materials: colors.map((color) => ({ pbrMetallicRoughness: { baseColorFactor: [...linear(color), 1], metallicFactor: 0 } })),
     buffers: [{ byteLength: packed }, { byteLength: unpacked, extensions: { EXT_meshopt_compression: { fallback: true } } }],
   })
   const text = Buffer.from(json)

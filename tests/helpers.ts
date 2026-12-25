@@ -67,15 +67,15 @@ export const PLACES = {
 
 export function settings(center: [number, number], groundWidth: number, mm = 180, over: Partial<Settings> = {}): Settings {
   const frame: Frame = { center, rotation: 0, size: [mm, mm], groundWidth }
-  const colors = ['#D9CDB4', '#3C82C8', '#6FA35B', '#505050', '#F2F2F2', '#8F8C88', '#3F6B3A']
   const skin = { depth: 0.6, raise: 0 }
   return {
     frame,
-    tools: colors.map((color, i) => ({ id: i + 1, nozzle: 0.4, lineWidth: 0.42, color })),
-    assign: { terrain: 1, water: 2, grass: 3, road: 4, building: 5, ice: 5, rock: 6, forest: 7 },
+    colors: {
+      terrain: '#d9cdb4', water: '#3c82c8', grass: '#6fa35b', road: '#505050', building: '#f2f2f2', ice: '#f2f2f2', rock: '#8f8c88', forest: '#3f6b3a',
+    },
     inlays: { water: { depth: 0.8, raise: -0.4 }, road: { depth: 0.6, raise: 0.2 }, ice: skin, rock: skin, forest: skin, grass: skin },
-    label: { title: 'Test', detail: describePlace(center, scaleOf(frame)), heights: 'm', toolId: 1, raise: 0.6 },
-    fillBlanks: true, detail: false, roofs: false, layerHeight: 0.2, base: 2, exaggeration: 1, buildingScale: 1, smoothing: 1,
+    label: { title: 'Test', detail: describePlace(center, scaleOf(frame)), heights: 'm', color: '#d9cdb4', raise: 0.6 },
+    fillBlanks: true, detail: false, roofs: false, base: 2, exaggeration: 1, buildingScale: 1, smoothing: 1,
     ...over,
   }
 }

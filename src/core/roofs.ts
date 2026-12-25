@@ -1,5 +1,6 @@
 import type { Manifold, ManifoldToplevel } from 'manifold-3d'
 import type { Building, Ring } from '../sources/source'
+import { FEATURE } from './fine'
 
 /** What passes for a small house, in metres. Everything else stays flat. */
 const HOUSE = { minWidth: 4.5, maxWidth: 14, maxLength: 25, minArea: 35, maxHeight: 15 }
@@ -10,11 +11,13 @@ export const PITCH = 0.75
 const TYPICAL_WIDTH = 8
 /** Houses closer than this many metres share a wall. */
 const WALL = 0.5
+/** A roof that rises less than this many mm would pass for a flat one. */
+const LEAST_RISE = 0.15
 
-/** The widest area, in ground metres, where the roof of a typical house still prints as a slope. */
-export function roofRange(modelWidth: number, buildingScale: number, layerHeight: number, minFeature: number): number {
+/** The widest area, in ground metres, where the roof of a typical house still shows as a slope. */
+export function roofRange(modelWidth: number, buildingScale: number): number {
   const rise = (PITCH * TYPICAL_WIDTH * buildingScale) / 2
-  return modelWidth * Math.min(rise / (2.5 * layerHeight), TYPICAL_WIDTH / (1.5 * minFeature))
+  return modelWidth * Math.min(rise / LEAST_RISE, TYPICAL_WIDTH / (1.5 * FEATURE))
 }
 
 type Point = [number, number]
@@ -37,8 +40,6 @@ export type Roof = Box & {
 export type RoofOptions = {
   mmPerMeter: number
   buildingScale: number
-  layerHeight: number
-  minFeature: number
   /** The part of an outline inside the frame. */
   clip: (ring: Ring) => Ring[]
 }
@@ -52,7 +53,7 @@ export function guessRoofs(buildings: Building[], o: RoofOptions): Map<Building,
       solidOutlines(building.rings).flatMap(o.clip).map((ring) => ({ building, area: ringArea(ring), box: fit(ring) })))
     .filter(({ area, box }) => {
       const width = 2 * box.halfWidth
-      return width >= Math.max(HOUSE.minWidth * k, 1.5 * o.minFeature) && width <= HOUSE.maxWidth * k
+      return width >= Math.max(HOUSE.minWidth * k, 1.5 * FEATURE) && width <= HOUSE.maxWidth * k
         && 2 * box.halfLength <= HOUSE.maxLength * k
         && area >= HOUSE.minArea * k * k && area >= SIMPLE * width * 2 * box.halfLength
     })
@@ -87,9 +88,9 @@ export function guessRoofs(buildings: Building[], o: RoofOptions): Map<Building,
     // In a row of houses the ridge follows the row, unless the houses are too deep for that.
     const turn = !atEnds && 2 * halfLength <= HOUSE.maxWidth * k && joined(across, halfWidth)
     const [along, length, width] = turn ? [across, halfWidth, halfLength] : [box.along, halfLength, halfWidth]
-    const rise = Math.round((PITCH * width * o.buildingScale) / o.layerHeight) * o.layerHeight
-    if (rise < 1.5 * o.layerHeight) continue
-    const roof = { center, along, halfLength: length, halfWidth: width, rise, ridge: o.minFeature, overlap: WALL * k }
+    const rise = PITCH * width * o.buildingScale
+    if (rise < LEAST_RISE / 2) continue
+    const roof = { center, along, halfLength: length, halfWidth: width, rise, ridge: FEATURE, overlap: WALL * k }
     roofs.set(building, [...(roofs.get(building) ?? []), roof])
   }
   return roofs

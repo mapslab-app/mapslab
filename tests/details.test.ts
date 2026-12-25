@@ -20,7 +20,7 @@ const flat = (z: number): Surface => ({ cols: 51, rows: 51, size: [50, 50], z: n
 const build = (source: Partial<Details>) => detailedBuildings(
   wasm, arena, { name: '', attribution: [], meshes: [], parts: [], datum: 'sea', ...source },
   { cols: 51, rows: 51, meters: flat(400).z }, flat(3),
-  { mmPerMeter: 0.5, buildingScale: 1, minFeature: 0.84, layerHeight: 0.2, embed: 0.6, clearance: 0.4, rotation: 0 },
+  { mmPerMeter: 0.5, buildingScale: 1, embed: 0.6, raise: 0.2, rotation: 0 },
 )
 
 /** A gabled house without a floor or walls, as surveys deliver it: only two roof planes, with copies of every corner. */
@@ -95,7 +95,7 @@ it('spans a valley with a deck, and fills a gap too low to print', () => {
     return { ...ground, z: ground.z.map((z, i) => (i % 51 > 10 && i % 51 < 40 ? z - depth : z)) }
   }
   const area = wasm.CrossSection.square([34, 2]).translate(8, 24)
-  const o = { mmPerMeter: 0.3, layerHeight: 0.2, raise: 0.2, embed: 0.6 }
+  const o = { mmPerMeter: 0.3, raise: 0.2, embed: 0.6 }
   const under = (solids: Manifold[], x: number) =>
     wasm.Manifold.union(solids).intersect(wasm.Manifold.cube([1, 2, 5]).translate(x, 24, 4)).volume()
   const high = bridgeDecks(wasm, arena, area, valley(8), o)

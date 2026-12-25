@@ -1,8 +1,9 @@
 import { strFromU8, unzipSync } from 'fflate'
 import { expect, it } from 'vitest'
 import { buildModel, type Settings } from '../src/core/pipeline'
-import { write3mf } from '../src/core/3mf'
-import { SKINS, type Part } from '../src/core/types'
+import { bodies, write3mf } from '../src/core/3mf'
+import { solidOf } from '../src/core/solids'
+import { ROLES, type Part } from '../src/core/types'
 import type { Features } from '../src/sources/source'
 import { fonts, manifold, settings } from './helpers'
 
@@ -16,7 +17,7 @@ async function flat(raise: number, label: number, change: (s: Settings, f: Featu
   }
   const s = settings([11, 47], 600, 60)
   s.inlays.road = { depth: 0.6, raise }
-  s.label = { title: 'ÀÉẪ', detail: '', heights: null, toolId: 1, raise: label }
+  s.label = { title: 'ÀÉẪ', detail: '', heights: null, color: s.colors.terrain, raise: label }
   change(s, features)
   return buildModel(await manifold(), {
     features: { attribution: [], load: async () => features },
@@ -62,30 +63,36 @@ it('sets a large building on a hill its outline never touches', async () => {
   expect(top(parts, 'building')).toBeGreaterThan(top(parts, 'terrain'))
 })
 
-it('builds a single-color model and one with mixed nozzles', async () => {
-  const single = await flat(0.4, 0.6, (s) => {
-    s.tools = [s.tools[0]]
-    for (const role of [...SKINS, 'building'] as const) s.assign[role] = 1
+it('joins everything of one color into a single solid', async () => {
+  const wasm = await manifold()
+  const { parts } = await flat(0.4, 0.6, (s) => {
+    for (const role of ROLES) s.colors[role] = s.colors.terrain
   })
-  expect([single.tools.length, single.swaps]).toEqual([1, 0])
-  const mixed = await flat(0.2, 0.6, (s) => Object.assign(s.tools[6], { nozzle: 0.8, lineWidth: 0.84 }))
-  expect(mixed.parts.map((p) => p.role)).toContain('forest')
+  const [body, ...more] = bodies(wasm, parts)
+  expect(more).toEqual([])
+  expect(body.name).toBe(parts.map((p) => p.name).join(', '))
+  const solid = solidOf(wasm, body.mesh)
+  // Walls left inside would show as pieces of their own.
+  expect(solid.decompose()).toHaveLength(1)
+  expect(solid.volume()).toBeCloseTo(parts.reduce((sum, p) => sum + solidOf(wasm, p.mesh).volume(), 0), 0)
 })
 
-it('writes files whose triangles and filaments add up', async () => {
-  const { parts, tools } = await flat(0.2, 0.6)
-  const empty: Part = { role: 'ice', name: 'Ice', toolId: 1, mesh: { positions: new Float32Array(), indices: new Uint32Array() } }
-  const triangles = parts.reduce((n, p) => n + p.mesh.indices.length / 3, 0)
-  for (const dialect of ['bambu', 'prusa'] as const) {
-    const files = unzipSync(write3mf([...parts, empty], { title: 'A & <B>', attribution: ['Test'] }, dialect, [1, 2]))
-    const model = strFromU8(files['3D/3dmodel.model'])
-    expect(model.match(/<triangle /g)).toHaveLength(triangles)
-    expect(model).toContain('A &amp; &lt;B&gt;')
-    const config = strFromU8(files[dialect === 'bambu' ? 'Metadata/model_settings.config' : 'Metadata/Slic3r_PE_model.config'])
-    const slots = [...config.matchAll(/key="extruder" value="(\d+)"/g)].slice(1).map((m) => Number(m[1]))
-    expect(slots).toEqual(parts.map((p) => p.toolId))
-    expect(Math.max(...slots)).toBe(tools.length)
-    if (dialect === 'prusa') expect(config).toContain(`lastid="${triangles - 1}"`)
-  }
-  expect(() => write3mf([empty], { title: '', attribution: [] }, 'bambu', [0, 0])).toThrow('nothing to export')
+it('writes one colored mesh per color', async () => {
+  const wasm = await manifold()
+  const { parts } = await flat(0.2, 0.6)
+  const empty: Part = { role: 'ice', name: 'Ice', color: '#ffffff', mesh: { positions: new Float32Array(), indices: new Uint32Array() } }
+  const files = unzipSync(write3mf(wasm, [...parts, empty], { title: 'A & <B>', attribution: ['Test'] }))
+  const model = strFromU8(files['3D/3dmodel.model'])
+  expect(model).toContain('A &amp; &lt;B&gt;')
+  const colors = new Map([...model.matchAll(/<m:colorgroup id="(\d+)"><m:color color="(\S+)FF"/g)].map(([, id, color]) => [id, color.toLowerCase()]))
+  const objects = [...model.matchAll(/<object id="(\d+)" name="([^"]*)" type="model" pid="(\d+)" pindex="0">/g)]
+  expect(objects.map(([, , name, pid]) => [name, colors.get(pid)])).toEqual([
+    ['Terrain, Label', '#d9cdb4'], ['Water', '#3c82c8'], ['Forest', '#3f6b3a'], ['Streets', '#505050'], ['Buildings', '#f2f2f2'],
+  ])
+  const ids = [...model.matchAll(/ id="(\d+)"/g)].map(([, id]) => id)
+  expect(new Set(ids).size).toBe(ids.length)
+  const config = strFromU8(files['Metadata/model_settings.config'])
+  expect([...config.matchAll(/<part id="(\d+)"[^]*?key="extruder" value="(\d+)"/g)].map(([, id, slot]) => [id, slot]))
+    .toEqual(objects.map(([, id]) => [id, id]))
+  expect(() => write3mf(wasm, [empty], { title: '', attribution: [] })).toThrow('nothing to export')
 })

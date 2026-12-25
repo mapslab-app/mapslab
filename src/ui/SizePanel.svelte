@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { handheld } from './device'
   import { SIZE } from './saved'
   import { app, plan } from './state.svelte'
 
@@ -16,7 +17,7 @@
 </script>
 
 <section>
-  <h2>Size</h2>
+  <h2>Size and detail</h2>
   <div class="size">
     <input type="number" aria-label="Width in mm" {...SIZE} value={plan.size[0]} onchange={(e) => setSide(0, e.currentTarget)} />
     ×
@@ -24,4 +25,15 @@
     mm
     <label><input type="checkbox" bind:checked={() => app.square, setSquare} /> Square</label>
   </div>
+  {#if handheld}
+    <p class="note">This device builds the standard model, with all that a 0.2 mm nozzle can print. Open mapslab on a computer for a finer one.</p>
+  {:else}
+    <div class="choice" role="radiogroup" aria-label="Level of detail">
+      <label><input type="radio" name="fine" value={false} bind:group={app.fine} /> Standard</label>
+      <label><input type="radio" name="fine" value={true} bind:group={app.fine} /> Fine</label>
+    </div>
+    <p class="note">{app.fine
+      ? 'For full-color and resin printing. Larger files, and slicers take longer.'
+      : 'For filament printers, with all that a 0.2 mm nozzle can print.'}</p>
+  {/if}
 </section>

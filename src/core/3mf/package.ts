@@ -45,12 +45,13 @@ export function* vertexXml({ positions }: Mesh): Generator<string> {
   }
 }
 
-export function* triangleXml({ indices }: Mesh): Generator<string> {
-  for (let start = 0; start < indices.length; start += BATCH * 3) {
+/** The triangles in a stretch of the indices, all with the same `extra` attributes. */
+export function* triangleXml({ indices }: Mesh, from: number, to: number, extra = ''): Generator<string> {
+  for (let start = from; start < to; start += BATCH * 3) {
     let out = ''
-    const end = Math.min(start + BATCH * 3, indices.length)
+    const end = Math.min(start + BATCH * 3, to)
     for (let i = start; i < end; i += 3) {
-      out += `<triangle v1="${indices[i]}" v2="${indices[i + 1]}" v3="${indices[i + 2]}"/>\n`
+      out += `<triangle v1="${indices[i]}" v2="${indices[i + 1]}" v3="${indices[i + 2]}"${extra}/>\n`
     }
     yield out
   }

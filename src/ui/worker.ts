@@ -1,5 +1,6 @@
 import type { Plan, Result, Settings } from '../core/pipeline'
 import type { Reply, Request } from '../core/pipeline.worker'
+import { handheld } from './device'
 import { buffersIn } from '../core/transfer'
 import type { ModelInfo, Part } from '../core/types'
 
@@ -25,7 +26,7 @@ function ask<R extends Reply>(request: Request, transfer: Transferable[] = []): 
 }
 
 export async function build(settings: Settings): Promise<Result> {
-  if (!matchMedia('(pointer: coarse)').matches) return (await ask<Built>({ type: 'build', settings })).result
+  if (!handheld) return (await ask<Built>({ type: 'build', settings })).result
   // Slower, but a phone has no memory for everything at once.
   const { plan } = await ask<{ plan: Plan }>({ type: 'plan', settings })
   const { result, blocks } = await ask<Built>({ type: 'ground', settings, plan }, buffersIn(plan))

@@ -5,7 +5,7 @@ import type { Settings } from '../../src/core/pipeline'
 import { buildModel } from '../../src/core/pipeline'
 import { describePlace } from '../../src/core/label'
 import { scaleOf, type Frame } from '../../src/core/project'
-import { ROLES } from '../../src/core/types'
+import { ROLES, surfaces } from '../../src/core/types'
 import { mapterhorn } from '../../src/sources/mapterhorn'
 import draco3d from 'draco3dgltf'
 import { once } from '../../src/core/once'
@@ -33,7 +33,7 @@ function settings({ center, ground, title, rotation = 0, single, untiled }: Plac
       road: { depth: 0.6, raise: single ? 0.4 : 0.2 },
     },
     label: { title, detail: describePlace(center, scaleOf(frame)), heights: defaults.label.heights ? defaults.label.unit : null, color: colorOf(defaults.label.color), raise: 0.6 },
-    fillBlanks: true, detail: true, roofs: true, base: 2, exaggeration: 1, buildingScale: 1, smoothing: 1,
+    fine: true, fillBlanks: true, detail: true, roofs: true, base: 2, exaggeration: 1, buildingScale: 1, smoothing: 1,
   }
 }
 
@@ -68,7 +68,7 @@ export async function buildSlab(name: PlaceName, cache: string) {
       detail: chosen.label!.detail,
       height: Math.round(result.height * 10) / 10,
       triangles: result.parts.reduce((n, p) => n + p.mesh.indices.length / 3, 0),
-      layers: result.parts.map((p) => p.name),
+      layers: surfaces(result.parts).map((s) => s.name),
       attribution: result.attribution,
     },
   }

@@ -1,12 +1,14 @@
 import type { DecoderModule } from 'draco3dgltf'
 import { MeshoptDecoder } from 'meshoptimizer'
 import { corners, type Frame } from '../core/project'
+import { release } from '../core/transfer'
 import { inParallel, type GetBytes } from './source'
 
 /** A building as triangles. Longitude, latitude and height above the ellipsoid in metres, three numbers per point. */
 export type GeoMesh = { points: Float64Array; triangles: Uint32Array }
 
 type Matrix = number[]
+type Numbers = Float32Array | Float64Array | Uint32Array
 type Volume = { region?: number[]; box?: number[]; sphere?: number[] }
 type Content = { uri?: string; url?: string }
 type Tile = {
@@ -179,10 +181,11 @@ async function readModel(file: Uint8Array, matrix: Matrix, draco: () => Promise<
     return bytes
   }
 
-  function read(index: number): Float64Array {
+  function read(index: number): Float32Array | Float64Array | Uint32Array {
     const { bufferView, byteOffset = 0, componentType, count, type, normalized } = gltf.accessors[index]
     const width = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 }[type]!
-    const out = new Float64Array(count * width)
+    // The smallest that holds every value. These arrays are the largest of all.
+    const out = new (normalized ? Float64Array : componentType === 5125 ? Uint32Array : Float32Array)(count * width)
     if (bufferView === undefined) return out
     const bytes = view(bufferView)
     const data = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
@@ -202,7 +205,7 @@ async function readModel(file: Uint8Array, matrix: Matrix, draco: () => Promise<
   }
 
   const meshes: GeoMesh[] = []
-  const place = (positions: Float64Array | Float32Array, ids: ArrayLike<number> | null, indices: ArrayLike<number>, m: Matrix) => {
+  const place = (positions: Numbers, ids: ArrayLike<number> | null, indices: ArrayLike<number>, m: Matrix) => {
     const { first, corner } = weld(positions)
     const points = new Float64Array(first.length * 3)
     for (let i = 0; i < first.length; i++) {
@@ -212,14 +215,21 @@ async function readModel(file: Uint8Array, matrix: Matrix, draco: () => Promise<
         m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14],
       ), i * 3)
     }
-    const groups = new Map<number, number[]>()
+    // Counted first, so that every building gets an array of the right size.
+    const idOf = (i: number) => (ids ? ids[indices[i]] : 0)
+    const sizes = new Map<number, number>()
+    for (let i = 0; i < indices.length; i += 3) sizes.set(idOf(i), (sizes.get(idOf(i)) ?? 0) + 3)
+    const groups = new Map([...sizes].map(([id, size]) => [id, { corners: new Uint32Array(size), filled: 0 }]))
     for (let i = 0; i < indices.length; i += 3) {
-      const id = ids ? ids[indices[i]] : 0
-      let group = groups.get(id)
-      if (!group) groups.set(id, (group = []))
-      group.push(corner[indices[i]], corner[indices[i + 1]], corner[indices[i + 2]])
+      const group = groups.get(idOf(i))!
+      for (let k = 0; k < 3; k++) group.corners[group.filled++] = corner[indices[i + k]]
     }
-    for (const group of groups.values()) meshes.push(compact(points, group))
+    const renumbered = new Int32Array(first.length).fill(-1)
+    for (const { corners } of groups.values()) {
+      meshes.push(compact(points, corners, renumbered))
+      release(corners)
+    }
+    release(points, first, corner, renumbered)
   }
 
   async function walk(index: number, parent: Matrix) {
@@ -233,16 +243,20 @@ async function readModel(file: Uint8Array, matrix: Matrix, draco: () => Promise<
       if (packed) {
         const { positions, ids, indices } = readDraco(await draco(), view(packed.bufferView), packed.attributes.POSITION, idName ? packed.attributes[idName] : undefined)
         place(positions, ids, indices, m)
+        release(positions, ids, indices)
       } else {
         const positions = read(attributes.POSITION)
-        const indices = primitive.indices === undefined ? Float64Array.from({ length: positions.length / 3 }, (_, i) => i) : read(primitive.indices)
-        place(positions, idName ? read(attributes[idName]) : null, indices, m)
+        const indices = primitive.indices === undefined ? Uint32Array.from({ length: positions.length / 3 }, (_, i) => i) : read(primitive.indices)
+        const ids = idName ? read(attributes[idName]) : null
+        place(positions, ids, indices, m)
+        release(positions, ids, indices)
       }
     }
     for (const child of node.children ?? []) await walk(child, m)
   }
   const root = multiply(multiply(matrix, shift(center)), Y_UP)
   for (const node of gltf.scenes[gltf.scene ?? 0].nodes) await walk(node, root)
+  release(binary, ...views.values())
   return meshes
 }
 
@@ -278,12 +292,11 @@ function readDraco(module: DecoderModule, bytes: Uint8Array, position: number, i
   }
 }
 
-/** Keeps only the points in use. */
 /**
  * Finds the points that are exactly the same. Surveys repeat each corner for every triangle, which takes several times
  * the memory. `first` is one point for each place, `corner` tells the place of every point.
  */
-export function weld(positions: Float64Array | Float32Array): { first: Uint32Array; corner: Uint32Array } {
+export function weld(positions: Numbers): { first: Uint32Array; corner: Uint32Array } {
   const count = positions.length / 3
   const corner = new Uint32Array(count)
   const first = new Uint32Array(count)
@@ -309,19 +322,25 @@ export function weld(positions: Float64Array | Float32Array): { first: Uint32Arr
     }
     corner[i] = slots[slot]
   }
-  return { first: first.slice(0, places), corner }
+  const used = first.slice(0, places)
+  release(first, slots)
+  return { first: used, corner }
 }
 
-function compact(points: Float64Array, indices: number[]): GeoMesh {
-  const renumbered = new Map<number, number>()
-  const kept: number[] = []
-  const triangles = Uint32Array.from(indices, (i) => {
-    let to = renumbered.get(i)
-    if (to === undefined) {
-      renumbered.set(i, (to = kept.length / 3))
-      kept.push(points[i * 3], points[i * 3 + 1], points[i * 3 + 2])
-    }
-    return to
+/** Keeps only the points in use. `renumbered` is scratch space for all points, -1 before and after. */
+function compact(points: Float64Array, corners: Uint32Array, renumbered: Int32Array): GeoMesh {
+  const triangles = new Uint32Array(corners.length)
+  let count = 0
+  corners.forEach((from, i) => {
+    if (renumbered[from] < 0) renumbered[from] = count++
+    triangles[i] = renumbered[from]
   })
-  return { points: Float64Array.from(kept), triangles }
+  const kept = new Float64Array(count * 3)
+  for (const from of corners) {
+    const to = renumbered[from]
+    if (to < 0) continue
+    for (let k = 0; k < 3; k++) kept[to * 3 + k] = points[from * 3 + k]
+    renumbered[from] = -1
+  }
+  return { points: kept, triangles }
 }

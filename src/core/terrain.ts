@@ -1,5 +1,5 @@
 import type { HeightGrid } from '../sources/source'
-import { FLATNESS, MOST_TRIANGLES } from './fine'
+import type { Fineness } from './fine'
 import type { Mesh } from './types'
 
 export type Surface = { cols: number; rows: number; size: [number, number]; z: Float32Array }
@@ -129,9 +129,8 @@ function triangulate(ground: Surface, flatness: number): number[] {
   return top
 }
 
-export function groundFlatness(ground: Surface): number {
-  let flatness = FLATNESS
-  while (triangulate(ground, flatness).length > 3 * MOST_TRIANGLES) flatness *= 1.25
+export function groundFlatness(ground: Surface, { flatness, triangles }: Fineness): number {
+  while (triangulate(ground, flatness).length > 3 * triangles) flatness *= 1.25
   return flatness
 }
 

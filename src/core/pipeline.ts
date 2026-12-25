@@ -4,14 +4,14 @@ import type { DetailSource } from '../sources/details'
 import type { CoverSource, FeatureSource, HeightSource, Ring } from '../sources/source'
 import { bridgeDecks } from './bridges'
 import { detailedBuildings } from './details'
-import { gridStep, RIM } from './fine'
+import { FINE, gridStep, RIM, STANDARD } from './fine'
 import { describeHeights, labelDepth, labelSolid, layoutLabel, type LabelText, type Unit } from './label'
 import { Arena, layoutAreas, type BuildingBand } from './layers'
 import { mmPerMeter, type Frame } from './project'
-import { HOUSES, inTurn, joinPieces, toMesh, type BlockJob, type BlockPlan, type BuildBlocks } from './blocks'
-import { buildSolids, type Inlay } from './solids'
+import { inTurn, joinPieces, toMesh, type BlockJob, type BlockPlan, type BuildBlocks } from './blocks'
+import { buildSolids, type Inlay, type Solids } from './solids'
 import { gridSize, surface, type Surface } from './terrain'
-import { ROLES, SKINS, type Mesh, type Part, type Role, type Skin } from './types'
+import { ROLES, SKINS, type Mesh, type Paint, type PaintedMesh, type Part, type Role, type Skin } from './types'
 
 export type Settings = {
   frame: Frame
@@ -20,6 +20,8 @@ export type Settings = {
   inlays: Record<Skin, Inlay>
   /** Lettering on the front wall, raised (above 0) or engraved (below 0) by `raise` mm. `heights` adds the height range. */
   label: (Omit<LabelText, 'heights'> & { heights: Unit | null; color: string; raise: number }) | null
+  /** For full color and resin printers. Otherwise the model has what a 0.2 mm nozzle can print. */
+  fine: boolean
   /** Real building shapes and bridge decks, where they are known. */
   detail: boolean
   /** Color land the map leaves blank from satellite data, where available. */
@@ -55,11 +57,21 @@ export const NAMES: Record<Role, string> = {
   terrain: 'Terrain', water: 'Water', ice: 'Ice', rock: 'Rock', forest: 'Forest', grass: 'Grass', town: 'Towns', road: 'Streets', building: 'Buildings', roof: 'Tiled roofs', flat: 'Flat roofs',
 }
 
-const partsOf = (meshes: Partial<Record<Role, Mesh>>, { colors }: Settings) => ROLES.flatMap((role): Part[] => {
+const partsOf = (meshes: Solids, { colors }: Settings) => ROLES.flatMap((role): Part[] => {
   const mesh = meshes[role]
   if (!mesh?.indices.length) return []
-  return [{ role, name: NAMES[role], color: colors[role] ?? colors.terrain, mesh }]
+  const part = { role, name: NAMES[role], color: colors[role] ?? colors.terrain, mesh }
+  return [role === 'building' ? { ...part, paints: paintsOf(meshes.building!, colors) } : part]
 })
+
+/** Roofs without a color of their own look like the building. */
+const paintsOf = ({ indices, roofs }: PaintedMesh, colors: Settings['colors']) =>
+  ([['roof', roofs.sloping, roofs.flat], ['flat', roofs.flat, indices.length]] as const).flatMap(([role, from, to]): Paint[] => {
+    const color = colors[role]
+    return color && to > from ? [{ role, name: NAMES[role], color, from, to }] : []
+  })
+
+const finenessOf = ({ fine }: Settings) => (fine ? FINE : STANDARD)
 
 const perSkin = <T>(f: (skin: Skin) => T) => Object.fromEntries(SKINS.map((skin) => [skin, f(skin)])) as Record<Skin, T>
 
@@ -110,8 +122,8 @@ export async function buildGround(wasm: ManifoldToplevel, plan: Plan, settings: 
 export async function addBlocks(wasm: ManifoldToplevel, result: Result, { plan, jobs }: Blocks, settings: Settings, build = inTurn(wasm)): Promise<Result> {
   const start = performance.now()
   const pieces = await (await build(plan, jobs)).pieces
-  const meshes = Object.fromEntries(result.parts.map(({ role, mesh }) => [role, mesh])) as Partial<Record<Role, Mesh>>
-  for (const role of HOUSES) meshes[role] = joinPieces(wasm, pieces, role, meshes[role])
+  const meshes = Object.fromEntries(result.parts.map(({ role, mesh }) => [role, mesh])) as Solids
+  meshes.building = joinPieces(wasm, pieces, meshes.building)
   const parts = [...partsOf(meshes, settings), ...result.parts.filter(({ role }) => role === 'label')]
   return { ...result, parts, height: heightOf(parts), timings: { ...result.timings, blocks: Math.round(performance.now() - start) } }
 }
@@ -127,7 +139,7 @@ export async function planModel(wasm: ManifoldToplevel, sources: Sources, s: Set
   }
 
   const { frame } = s
-  const [cols, rows] = gridSize(frame.size, gridStep(frame.size))
+  const [cols, rows] = gridSize(frame.size, gridStep(frame.size, finenessOf(s)))
   let coverFailed = false
   const loadCover = async () => {
     if (!s.fillBlanks) return null
@@ -178,6 +190,7 @@ export async function planModel(wasm: ManifoldToplevel, sources: Sources, s: Set
       mmPerMeter: k, buildingScale: s.buildingScale, embed: EMBED, raise, rotation: frame.rotation,
     })
     const areas = layoutAreas(wasm, arena, features, {
+      fineness: finenessOf(s),
       size: frame.size,
       // The letters reach into the wall, and nothing else may be there.
       rim: Math.max(RIM, s.label ? labelDepth(s.label.raise) : 0),
@@ -227,7 +240,7 @@ async function solidify(wasm: ManifoldToplevel, { result, ground, areas, letters
       bridges: area(areas.bridges),
       detailed: area(areas.detailed),
     }, label, { buildings, bridges, floating }, {
-      inlays: s.inlays, embed: EMBED, tiled: s.colors.roof !== null, flat: s.colors.flat !== null,
+      fineness: finenessOf(s), inlays: s.inlays, embed: EMBED,
     }, blocks)
     const parts = partsOf(solids, s)
     if (s.label && label && !label.solid.isEmpty()) parts.push({ role: 'label', name: 'Label', color: s.label.color, mesh: toMesh(label.solid) })

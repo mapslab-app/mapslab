@@ -5,6 +5,7 @@ import { hasBuildings, scaleOf, toMercator, EARTH, type Frame } from '../core/pr
 import { ROLES, type Role } from '../core/types'
 import { WIDE } from '../sources/places'
 import { DETAIL_RANGE, TOWN_SCALE } from '../core/range'
+import { handheld } from './device'
 import { readLink, writeLink } from './saved'
 
 const restore = () => readLink(location.hash.slice(1))
@@ -75,6 +76,7 @@ export function currentSettings(): Settings {
       color: colorOf(app.label.color),
       raise: app.label.raise,
     } : null,
+    fine: app.fine && !handheld,
     fillBlanks: app.fillBlanks,
     detail: app.detail,
     base: 2,

@@ -9,3 +9,14 @@ export function buffersIn(message: unknown): ArrayBuffer[] {
   visit(message)
   return [...found]
 }
+
+/**
+ * Gives the memory of arrays back at once. Browsers collect large buffers late, and on a phone the page is gone by then.
+ * The arrays are empty afterwards. Older browsers without `transfer` collect them as usual.
+ */
+export function release(...arrays: (ArrayBufferView | null | undefined)[]) {
+  // Several arrays can share one buffer, which can only be given back once.
+  for (const buffer of new Set(arrays.map((array) => array?.buffer))) {
+    (buffer as { transfer?(length: number): ArrayBuffer } | undefined)?.transfer?.(0)
+  }
+}

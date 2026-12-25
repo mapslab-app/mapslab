@@ -32,9 +32,9 @@ Start small. A 60 mm tile shows how your colors and streets come out before you 
 
 ## Printers and slicers
 
-The model does not depend on a printer. It has far more detail than a 0.4 mm nozzle can print, and the slicer leaves out what your printer cannot do. Terrain has a point every 0.2 mm on models up to 205 mm, buildings keep features down to 0.2 mm, and streets are at least 0.5 mm wide so that they stay visible.
+There are two levels of detail. **Standard** has all that a filament printer with a 0.2 mm nozzle can print. **Fine** is for full-color and resin printers. Its terrain has a point every 0.2 mm on models up to 205 mm, against 0.4 mm in Standard. Both keep buildings down to 0.2 mm, and streets are at least 0.5 mm wide so that they stay visible. Phones and tablets always build Standard, because they stop pages that need more memory.
 
-Each color is one closed mesh, and none of them overlap. The file stores the colors as the [3MF materials extension](https://github.com/3MFConsortium/spec_materials) defines them.
+Each color is one closed mesh, and none of them overlap. Roof colors are the exception: they are painted on the surface of the buildings, and the slicer decides how deep they go. The file stores the colors as the [3MF materials extension](https://github.com/3MFConsortium/spec_materials) defines them.
 
 | Software | What to expect |
 |---|---|
@@ -63,7 +63,7 @@ The largest squares that fit, in mm. With several colors, this leaves room for t
 - Detailed buildings work up to 3 km. Switzerland and the Netherlands have surveyed roofs. Elsewhere the shapes come from volunteers, so landmarks are often detailed and ordinary houses are not.
 - Bridges get a deck from bank to bank. Arches, cables and towers show only where someone has mapped them as buildings.
 - Pitched roofs are guessed from the outline of small houses. They appear on maps up to about 4 km, where they are tall enough to see.
-- Detail costs time. A city of 2 km builds in 10 to 20 seconds. A center full of surveyed houses, such as Amsterdam, can take a minute and give a file of 25 MB.
+- Detail costs time. A city of 2 km builds in 10 to 20 seconds. A center full of surveyed houses, such as Amsterdam, takes about twice as long and gives a file of 20 to 30 MB.
 - Satellite land cover fills blank spots only in the Alps (5 to 17° E, 43 to 48° N), on maps wider than about 4 km.
 
 ## How it works
@@ -75,6 +75,7 @@ The largest squares that fit, in mm. With several colors, this leaves room for t
 | Turn them into closed solids with [Manifold](https://github.com/elalish/manifold) | `src/core/solids.ts` |
 | Build surveyed city blocks side by side in workers | `src/core/blocks.ts`, `src/core/crew.ts` |
 | Build step by step on phones, which have little memory | `src/core/pipeline.ts`, `src/ui/worker.ts` |
+| Paint the roofs | `src/core/paint.ts` |
 | Write the 3MF | `src/core/3mf` |
 
 Apart from the worker file, `src/core` has no browser code, so it also runs in Node.

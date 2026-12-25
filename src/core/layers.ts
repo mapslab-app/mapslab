@@ -1,19 +1,24 @@
 import type { CrossSection, ManifoldToplevel } from 'manifold-3d'
 import type { Building, Features, Ring, Road } from '../sources/source'
 import { COVERS, outline, type CoverGrid } from './cover'
-import { FEATURE, HEIGHT_STEP, LINE } from './fine'
+import { FEATURE, HEIGHT_STEP, LINE, type Fineness } from './fine'
 import { guessRoofs, roofRange, type Roof } from './roofs'
 import { SKINS, type Role, type Skin } from './types'
 
 /** Remembers WASM objects, which are not garbage collected, so they can be freed together. */
 export class Arena {
-  #items: { delete(): void }[] = []
+  #items = new Set<{ delete(): void }>()
   keep<T extends { delete(): void }>(item: T): T {
-    this.#items.push(item)
+    this.#items.add(item)
     return item
   }
+  /** Frees one item early. */
+  drop(item: { delete(): void }) {
+    if (this.#items.delete(item)) item.delete()
+  }
   free() {
-    for (const item of this.#items.splice(0)) item.delete()
+    for (const item of this.#items) item.delete()
+    this.#items.clear()
   }
 }
 
@@ -29,6 +34,7 @@ export type BuildingBand = { height: number; area: CrossSection; roofs: Roof[] }
 export type Areas = { skins: Record<Skin, CrossSection>; buildings: BuildingBand[]; bridges: CrossSection; /** Ground under the detailed buildings. */ detailed: CrossSection }
 
 export type LayerOptions = {
+  fineness: Pick<Fineness, 'corners' | 'gaps'>
   size: [number, number]
   /** Width of the plain earth border that keeps the cut sides one color, in mm. */
   rim: number
@@ -57,12 +63,12 @@ export function layoutAreas(wasm: ManifoldToplevel, arena: Arena, features: Feat
   const open = (s: CrossSection, width: number) => keep(grow(grow(s, -width / 2), width / 2).intersect(s))
   /** Fills gaps narrower than `width`. */
   const close = (s: CrossSection, width: number) => grow(grow(s, width / 2), -width / 2)
-  const tidy = (s: CrossSection) => keep(s.simplify(0.02))
+  const tidy = (s: CrossSection) => keep(s.simplify(o.fineness.corners))
   const minus = (a: CrossSection, b: CrossSection) => keep(a.subtract(b))
   const inside = (s: CrossSection) => keep(s.intersect(plate))
 
   const detailed = o.detailed && o.enabled.building
-    ? tidy(open(inside(close(keep(new CrossSection(o.detailed.rings)), 0.1)), FEATURE / 2)) : none
+    ? tidy(open(inside(close(keep(new CrossSection(o.detailed.rings)), o.fineness.gaps)), FEATURE / 2)) : none
   const buildings = o.enabled.building && !o.detailed?.complete ? bands() : []
   const built = keep(CrossSection.union([detailed, ...buildings.map((b) => b.area)]))
 

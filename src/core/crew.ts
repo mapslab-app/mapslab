@@ -1,12 +1,16 @@
-import type { BlockJob, BuildBlocks, Pieces } from './blocks'
+import type { BlockJob, BuildBlocks } from './blocks'
 import type { Done, Order } from './block.worker'
+import type { PaintedMesh } from './types'
 
 /** More hands barely help, because the terrain takes its time as well. */
 const MOST = 8
 
+/** Phones have few fast processors, and every worker takes memory of its own. */
+export const FEW = 3
+
 /** Leaves a processor for the builder itself. Small devices also have little memory. */
-export function crewSize({ hardwareConcurrency = 2, deviceMemory = 8 }: { hardwareConcurrency?: number; deviceMemory?: number }): number {
-  return Math.max(1, Math.min(MOST, hardwareConcurrency - 1, Math.floor(deviceMemory)))
+export function crewSize({ hardwareConcurrency = 2, deviceMemory = 8 }: { hardwareConcurrency?: number; deviceMemory?: number }, most = MOST): number {
+  return Math.max(1, Math.min(most, hardwareConcurrency - 1, Math.floor(deviceMemory)))
 }
 
 /** Shares the work out evenly, with the largest jobs first. Gives the jobs of each worker by index. */
@@ -39,7 +43,7 @@ export function hireCrew(size: number, alone: () => Promise<BuildBlocks>): { bui
   ready.catch(() => {})
 
   const build: BuildBlocks = async (plan, jobs) => {
-    const instead = async (error: unknown): Promise<{ pieces: Promise<Pieces[]> }> => {
+    const instead = async (error: unknown): Promise<{ pieces: Promise<PaintedMesh[]> }> => {
       dismiss()
       console.warn('Building the city blocks one by one:', error)
       return (await alone())(plan, jobs)
@@ -49,14 +53,14 @@ export function hireCrew(size: number, alone: () => Promise<BuildBlocks>): { bui
     } catch (error) {
       return instead(error)
     }
-    const pieces = new Promise<Pieces[]>((resolve, reject) => {
-      const result: Pieces[] = []
+    const pieces = new Promise<PaintedMesh[]>((resolve, reject) => {
+      const result: PaintedMesh[] = []
       let left = jobs.length
       if (!left) resolve(result)
       share(jobs.map(triangles), workers.length).forEach((own, i) => {
         listen(workers[i], (done) => {
           if (done === 'ready' || !('index' in done)) return
-          result[done.index] = done.pieces
+          result[done.index] = done.piece
           if (!--left) resolve(result)
         }, reject)
         workers[i].postMessage({ plan, jobs: own.map((index) => ({ index, job: jobs[index] })) } satisfies Order)

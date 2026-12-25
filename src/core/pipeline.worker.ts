@@ -12,7 +12,7 @@ import { openFreeMap } from '../sources/openfreemap'
 import { worldCover } from '../sources/worldcover'
 import { write3mf } from './3mf'
 import { inTurn, type BuildBlocks } from './blocks'
-import { crewSize, hireCrew } from './crew'
+import { crewSize, FEW, hireCrew } from './crew'
 import { loadManifold } from './manifold'
 import { once } from './once'
 import { addBlocks, buildGround, buildModel, planModel, type Blocks, type Plan, type Result, type Settings } from './pipeline'
@@ -55,7 +55,7 @@ async function answer(data: Request): Promise<Reply> {
     case 'build': return { result: await build(data.settings) }
     case 'plan': return { plan: await planModel(await wasm(), sources, data.settings) }
     case 'ground': return buildGround(await wasm(), data.plan, data.settings)
-    case 'blocks': return { result: await withCrew(async (build) => addBlocks(await wasm(), data.result, data.blocks, data.settings, build)) }
+    case 'blocks': return { result: await withCrew(async (build) => addBlocks(await wasm(), data.result, data.blocks, data.settings, build), FEW) }
     case 'export': return { file: write3mf(await wasm(), data.parts, data.info) }
   }
 }
@@ -68,8 +68,8 @@ async function build(settings: Settings): Promise<Result> {
   return detailed ? withCrew(model) : model()
 }
 
-async function withCrew<T>(work: (blocks: BuildBlocks) => Promise<T>): Promise<T> {
-  const crew = hireCrew(crewSize(navigator), async () => inTurn(await wasm()))
+async function withCrew<T>(work: (blocks: BuildBlocks) => Promise<T>, most?: number): Promise<T> {
+  const crew = hireCrew(crewSize(navigator, most), async () => inTurn(await wasm()))
   try {
     return await work(crew.build)
   } finally {

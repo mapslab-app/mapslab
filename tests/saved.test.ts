@@ -65,7 +65,7 @@ it('writes short links that give the same model', () => {
     center: [-73.985, -40.5], ground: 90_000, rotation: -12, size: [120, 80], square: false, colors: 'single',
     label: { on: false, title: 'Käse & 100% #1 + x', heights: false, unit: 'ft', color: '#010203', raise: -0.4 }, place: { name: 'São Paulo, 東京', at: [-73.985, -40.5] },
     layers: { ...defaults.layers, terrain: { on: true, color: '#000000' }, water: { on: false, color: '#123456' }, town: { on: false, color: defaults.layers.town.color } },
-    exaggeration: 2.5, buildingScale: 0.75, fillBlanks: false, detail: false, roofs: false,
+    exaggeration: 2.5, buildingScale: 0.75, fine: true, fillBlanks: false, detail: false, roofs: false,
   }
   expect(readLink(writeLink(all, 'São Paulo, 東京'))).toEqual(all)
   expect(writeLink(defaults)).toBe('47.2682,11.3933,2000')

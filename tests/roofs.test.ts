@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { FEATURE } from '../src/core/fine'
+import { FEATURE, FINE } from '../src/core/fine'
 import { Arena, layoutAreas } from '../src/core/layers'
 import { guessRoofs, roofRange, type Roof } from '../src/core/roofs'
 import { solidOf } from '../src/core/blocks'
@@ -30,12 +30,12 @@ async function solid(buildings: Building[], roofs: boolean) {
   const none = { water: [], ice: [], rock: [], forest: [], grass: [], town: [], streams: [], roads: [] }
   const all = <T>(value: T) => Object.fromEntries(ROLES.map((role) => [role, value])) as Record<Role, T>
   const areas = layoutAreas(wasm, arena, { ...none, buildings }, {
-    size: [200, 200], rim: 1.26, mmPerMeter: k, enabled: all(true),
+    fineness: FINE, size: [200, 200], rim: 1.26, mmPerMeter: k, enabled: all(true),
     buildingScale: 1, roofs, cover: null, detailed: null, bridges: false,
   })
   const ground = { cols: 21, rows: 21, size: [200, 200] as [number, number], z: new Float32Array(441).fill(2) }
   const { building: mesh } = await buildSolids(wasm, arena, ground, areas, null, { buildings: [], bridges: [] }, {
-    inlays: all({ depth: 0.6, raise: 0 }), embed: 0.6,
+    fineness: FINE, inlays: all({ depth: 0.6, raise: 0 }), embed: 0.6,
   })
   const building = arena.keep(solidOf(wasm, mesh!))
   const { min, max } = building.boundingBox()

@@ -3,7 +3,7 @@ import { expect, it } from 'vitest'
 import { addBlocks, buildGround, buildModel, planModel, type Settings, type Sources } from '../src/core/pipeline'
 import { bodies, write3mf } from '../src/core/3mf'
 import { solidOf } from '../src/core/blocks'
-import { ROLES, type Part } from '../src/core/types'
+import { ROLES, surfaces, type Part, type Role } from '../src/core/types'
 import type { BuildingMesh, Details, DetailSource } from '../src/sources/details'
 import type { Features } from '../src/sources/source'
 import { fonts, manifold, settings } from './helpers'
@@ -85,7 +85,6 @@ it('joins everything of one color into a single solid', async () => {
 })
 
 it('gives sloping roofs their own color and leaves flat ones alone', async () => {
-  const wasm = await manifold()
   const town = (s: Settings, f: Features) => {
     s.roofs = true
     // A small house gets a pitched roof, the hall is too large for one.
@@ -96,22 +95,53 @@ it('gives sloping roofs their own color and leaves flat ones alone', async () =>
     town(s, f)
     s.colors.roof = '#b5553c'
   })
-  const solid = (from: Part[], role: Part['role']) => solidOf(wasm, from.find((p) => p.role === role)!.mesh)
-  const roof = solid(parts, 'roof')
-  expect(roof.volume() + solid(parts, 'building').volume()).toBeCloseTo(solid(plain, 'building').volume(), 2)
-  expect(roof.boundingBox().min[0]).toBeCloseTo(40, 1)
-  expect(roof.boundingBox().max[0]).toBeCloseTo(41.2, 1)
-  expect(top(parts, 'building')).toBeCloseTo(top(plain, 'building'), 3)
-  expect(plain.some((p) => p.role === 'roof')).toBe(false)
-
   const both = (await flat(0.2, 0.6, (s, f) => {
     town(s, f)
     Object.assign(s.colors, { roof: '#b5553c', flat: '#b4b1ab' })
   })).parts
-  expect(solid(both, 'roof').volume()).toBeCloseTo(roof.volume(), 3)
-  expect(solid(both, 'flat').volume()).toBeCloseTo(100 * 0.4, 0)
-  expect(top(both, 'building')).toBeCloseTo(top(plain, 'building') - 0.4, 3)
-  expect((await bodies(wasm, both.map((p) => (p.role === 'flat' ? { ...p, color: '#b5553c' } : p)))).some((b) => b.name === 'Tiled roofs, Flat roofs')).toBe(true)
+  const building = (from: Part[]) => from.find((p) => p.role === 'building')!
+  /** Highest and lowest corner, west and east end, and area seen from above. */
+  const look = (from: Part[], role: Role) => {
+    const { mesh, ranges } = surfaces(from).find((s) => s.role === role)!
+    const corners = ranges.flatMap(([a, b]) => [...mesh.indices.subarray(a, b)]).map((i) => mesh.positions.subarray(i * 3, i * 3 + 3))
+    const along = (k: number) => corners.map((c) => c[k])
+    let area = 0
+    for (let i = 0; i < corners.length; i += 3) {
+      const [a, b, c] = corners.slice(i, i + 3)
+      area += ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / 2
+    }
+    return { low: Math.min(...along(2)), high: Math.max(...along(2)), west: Math.min(...along(0)), east: Math.max(...along(0)), area }
+  }
+  // Paint changes nothing about the shape, and there is no roof solid.
+  for (const own of [parts, both]) {
+    expect(own.map((p) => p.role)).toEqual(plain.map((p) => p.role))
+    expect(building(own).mesh).toEqual(building(plain).mesh)
+  }
+  expect(surfaces(plain).some((s) => s.role === 'roof')).toBe(false)
+  const roof = look(parts, 'roof')
+  expect(roof).toMatchObject({ west: expect.closeTo(40, 1), east: expect.closeTo(41.2, 1), area: expect.closeTo(1.2 * 0.9, 2) })
+  // Not one painted face reaches down the wall below the eaves: 6 m are 0.6 mm.
+  expect(roof.low).toBeGreaterThan(top(plain, 'terrain') + 0.55)
+  expect(look(both, 'flat').area).toBeCloseTo(100, 1)
+  expect(look(both, 'flat').low).toBeCloseTo(look(both, 'flat').high, 4)
+})
+
+it('keeps the roofs painted when the building shares its color with another layer', async () => {
+  const wasm = await manifold()
+  const { parts } = await flat(0.2, 0.6, (s, f) => {
+    f.buildings = [{ rings: [square(45, 42, 10)], height: 20 }]
+    Object.assign(s.colors, { flat: '#b4b1ab', building: s.colors.road })
+  })
+  const joined = bodies(wasm, parts).find((b) => b.name === 'Streets, Buildings')!
+  expect(joined.paints).toHaveLength(1)
+  const [{ from, to }] = joined.paints
+  // One flat roof of two triangles, and no street.
+  expect(to - from).toBe(6)
+  const model = strFromU8(unzipSync(write3mf(wasm, parts, { title: '', attribution: [] }))['3D/3dmodel.model'])
+  const group = model.match(/<m:colorgroup id="(\d+)"><m:color color="#B4B1ABFF"/)![1]
+  const count = new Set(parts.map((p) => p.color)).size
+  const mark = `${(count + 1 - 3).toString(16).toUpperCase()}C`
+  expect(model.split(` pid="${group}" p1="0" paint_color="${mark}" slic3rpe:mmu_segmentation="${mark}"/>`)).toHaveLength(3)
 })
 
 it('colors roofs of houses barely wide enough for one', async () => {
@@ -122,7 +152,7 @@ it('colors roofs of houses barely wide enough for one', async () => {
     s.frame.groundWidth = 860
     f.buildings = [{ rings: [[[40, 45], [40.7, 45], [40.7, 45.35], [40, 45.35]]], height: 6 }]
   })
-  expect(parts.some((p) => p.role === 'roof')).toBe(true)
+  expect(surfaces(parts).some((s) => s.role === 'roof')).toBe(true)
 })
 
 /** Gabled and flat houses all over the model, some of them wall to wall. */
@@ -151,33 +181,20 @@ it('builds the same model in the three steps that phones take', async () => {
   const { timings: _, ...steps } = await addBlocks(wasm, result, blocks!, s)
   const { timings: __, ...once } = whole
   expect(steps).toEqual(once)
-  expect(steps.parts.map((p) => p.role)).toContain('roof')
+  expect(surfaces(steps.parts).map((s) => s.role)).toContain('roof')
 })
 
 it('loses nothing when a surveyed city is built block by block', async () => {
   const wasm = await manifold()
-  const volumes = async (roof: string | null, flatRoof: string | null) => {
-    const { parts } = await flat(0.2, 0.6, (s, f) => {
-      f.roads = []
-      s.detail = true
-      Object.assign(s.colors, { roof, flat: flatRoof })
-    }, undefined, city())
-    const volume = (...roles: string[]) => parts.filter((p) => roles.includes(p.role)).reduce((sum, p) => {
-      const solid = solidOf(wasm, p.mesh)
-      expect(solid.status()).toBe('NoError')
-      return sum + solid.volume()
-    }, 0)
-    return { houses: volume('building', 'roof', 'flat'), roof: volume('roof'), flat: volume('flat'), terrain: volume('terrain') }
-  }
-  const [plain, tiled, level, both] = await Promise.all([volumes(null, null), volumes('#b5553c', null), volumes(null, '#b4b1ab'), volumes('#b5553c', '#b4b1ab')])
-  for (const split of [tiled, level, both]) {
-    expect(split.houses).toBeCloseTo(plain.houses, 0)
-    expect(split.terrain).toBeCloseTo(plain.terrain, 1)
-  }
-  expect(plain.houses).toBeGreaterThan(60 * 4 * 4 * 3)
-  expect(both.roof).toBeCloseTo(tiled.roof, 1)
-  expect(both.flat).toBeCloseTo(level.flat, 1)
-  expect(Math.min(both.roof, both.flat)).toBeGreaterThan(50)
+  const { parts } = await flat(0.2, 0.6, (s, f) => {
+    f.roads = []
+    s.detail = true
+  }, undefined, city())
+  const solid = solidOf(wasm, parts.find((p) => p.role === 'building')!.mesh)
+  expect(solid.status()).toBe('NoError')
+  expect(solid.volume()).toBeGreaterThan(60 * 4 * 4 * 3)
+  const terrain = solidOf(wasm, parts.find((p) => p.role === 'terrain')!.mesh)
+  expect(solid.intersect(terrain).volume()).toBeLessThan(1e-3)
 })
 
 it('gives towns a color of their own, under everything else', async () => {

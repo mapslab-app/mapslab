@@ -1,5 +1,7 @@
 import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer'
+import { paintRoofs } from '../../src/core/paint'
 import type { Result } from '../../src/core/pipeline'
+import { surfaces, type Part } from '../../src/core/types'
 
 const linear = (hex: string) =>
   [1, 3, 5].map((i) => {
@@ -15,7 +17,18 @@ type View = { buffer: 0 | 1; byteOffset: number; byteLength: number; byteStride?
  */
 export async function toGlb({ parts }: Result, attribution: string[], tolerance = 0): Promise<Uint8Array> {
   await Promise.all([MeshoptEncoder.ready, MeshoptSimplifier.ready])
-  const colors = [...new Set(parts.map((p) => p.color))]
+  const lighter = (part: Part): Part => {
+    if (!tolerance || part.role === 'label') return part
+    const { positions, indices } = part.mesh
+    const mesh = { positions, indices: MeshoptSimplifier.simplify(indices, positions, 3, 0, tolerance, ['ErrorAbsolute', 'Prune'])[0].slice() }
+    if (!part.paints?.length) return { ...part, mesh }
+    const { roofs, ...painted } = paintRoofs(mesh)
+    return { ...part, mesh: painted, paints: part.paints.map((paint) => (
+      paint.role === 'roof' ? { ...paint, from: roofs.sloping, to: roofs.flat } : { ...paint, from: roofs.flat, to: mesh.indices.length }
+    )) }
+  }
+  const shown = surfaces(parts.map(lighter))
+  const colors = [...new Set(shown.map((s) => s.color))]
   const extent = parts.reduce((top, { mesh }) => mesh.positions.reduce((a, b) => Math.max(a, b), top), 0)
   const step = extent / 16383
   const chunks: Uint8Array[] = []
@@ -40,9 +53,13 @@ export async function toGlb({ parts }: Result, attribution: string[], tolerance 
     return views.length - 1
   }
 
-  const meshes = parts.map(({ name, color, mesh }) => {
-    const indices = tolerance && name !== 'Label'
-      ? MeshoptSimplifier.simplify(mesh.indices, mesh.positions, 3, 0, tolerance, ['ErrorAbsolute', 'Prune'])[0].slice() : mesh.indices.slice()
+  const meshes = shown.map(({ name, color, mesh, ranges }) => {
+    const indices = new Uint32Array(ranges.reduce((sum, [from, to]) => sum + to - from, 0))
+    let filled = 0
+    for (const [from, to] of ranges) {
+      indices.set(mesh.indices.subarray(from, to), filled)
+      filled += to - from
+    }
     const [remap, unique] = MeshoptEncoder.reorderMesh(indices, true, true)
     const quantized = new Int16Array(unique * 4)
     const min = [Infinity, Infinity, Infinity]

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Result } from '../core/pipeline'
   import { onMap } from '../core/project'
+  import { surfaces } from '../core/types'
   import LabelPanel from './LabelPanel.svelte'
   import LayerPanel from './LayerPanel.svelte'
   import MapPicker from './MapPicker.svelte'
@@ -199,12 +200,13 @@
   <footer>
     {#if message}<p class="warn" role="alert">{message}</p>{/if}
     {#if model && !stale}
-      {const colors = $derived([...new Set(model.result.parts.map((p) => p.color))])}
+      {const painted = $derived(surfaces(model.result.parts))}
+      {const colors = $derived([...new Set(painted.map((p) => p.color))])}
       <details open={innerWidth > 760}>
         <summary>{model.result.height.toFixed(1)} mm tall, {colors.length} color{colors.length > 1 ? 's' : ''}</summary>
         <ol class="colors" aria-label="Colors">
           {#each colors as color, i (color)}
-            <li><i style:background={color}></i>{i + 1}. {model.result.parts.filter((p) => p.color === color).map((p) => p.name).join(', ')}</li>
+            <li><i style:background={color}></i>{i + 1}. {painted.filter((p) => p.color === color).map((p) => p.name).join(', ')}</li>
           {/each}
         </ol>
       </details>

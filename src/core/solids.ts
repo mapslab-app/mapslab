@@ -1,17 +1,21 @@
 import type { CrossSection, Manifold, ManifoldToplevel } from 'manifold-3d'
-import { footing, HIDDEN, SKIN, STAND_OUT } from './fine'
-import { HOUSES, inTurn, joinPieces, sideBySide, solidOf, toMesh, withRoofs, type BlockJob, type BuildBlocks, type RoofColors } from './blocks'
+import { footing, HIDDEN, SKIN, STAND_OUT, type Fineness } from './fine'
+import { inTurn, joinPieces, sideBySide, solidOf, toMesh, type BlockJob, type BuildBlocks } from './blocks'
 import type { Lettering } from './label'
 import { Arena, type Areas } from './layers'
 import { gable, ridgePoints, type Roof } from './roofs'
 import { eroded, gridPoints, groundFlatness, heightAt, terrainMesh, type Surface } from './terrain'
-import { SKINS, type Mesh, type Role, type Skin } from './types'
+import { SKINS, type Mesh, type PaintedMesh, type Role, type Skin } from './types'
 
 /** City blocks are built in groups about this wide, in mm. */
 const BLOCK = 10
+/** Triangles of foundations that are cut at once. */
+const BATCH = 60_000
 
 export type Inlay = { depth: number; raise: number }
-export type SolidOptions = RoofColors & {
+export type Solids = Partial<Record<Exclude<Role, 'building'>, Mesh>> & { building?: PaintedMesh }
+export type SolidOptions = {
+  fineness: Fineness
   inlays: Record<Skin, Inlay>
   /** How far buildings reach into the ground, in mm. */
   embed: number
@@ -20,13 +24,13 @@ export type SolidOptions = RoofColors & {
 export async function buildSolids(
   wasm: ManifoldToplevel, arena: Arena, ground: Surface, areas: Areas, label: Lettering | null, extra: { /** Emptied once they are on their way, to save memory. */ buildings: Mesh[]; bridges: Manifold[]; /** Some buildings may have parts that nothing holds up. */ floating?: boolean }, o: SolidOptions,
   blocksOf: BuildBlocks = inTurn(wasm),
-): Promise<Partial<Record<Role, Mesh>>> {
+): Promise<Solids> {
   const { Manifold } = wasm
-  const flatness = groundFlatness(ground)
+  const flatness = groundFlatness(ground, o.fineness)
   const land = arena.keep(solidOf(wasm, terrainMesh(ground, flatness)))
   const ceiling = land.boundingBox().max[2] + 10
-  const done: Partial<Record<Role, Mesh>> = {}
-  const solids: Partial<Record<Role, Manifold>> = {}
+  const done: Partial<Record<Skin | 'terrain', Mesh>> = {}
+  const solids: Partial<Record<Skin, Manifold>> = {}
   const cuts: Manifold[] = []
   // Freed before the terrain is cut, which needs the most memory of all.
   const skins = new Arena()
@@ -55,7 +59,6 @@ export async function buildSolids(
     for (const role of SKINS) {
       const skin = solids[role]
       if (skin) done[role] = toMesh(skin)
-      delete solids[role]
     }
   } finally {
     skins.free()
@@ -67,26 +70,30 @@ export async function buildSolids(
     area.decompose().map((footprint) => arena.keep(footprint)).flatMap((footprint) => block(footprint, height, roofs)),
   )
   const rest = blocks.length ? arena.keep(Manifold.union(blocks)) : null
-  // City blocks do not touch, so each group of them is built, split into colors and freed on its own. All at once,
+  // City blocks do not touch, so each group of them is built and freed on its own. All at once,
   // a dense city takes more than the 4 GB that WebAssembly can have.
   const started = extra.buildings.length
-    ? await blocksOf({ tiled: o.tiled, flat: o.flat, embed: o.embed, ground: extra.floating ? ground : null }, cityBlocks()) : null
+    ? await blocksOf({ corners: o.fineness.corners, embed: o.embed, ground: extra.floating ? ground : null }, cityBlocks()) : null
   // If the terrain fails first, nobody waits for the pieces.
   started?.pieces.catch(() => {})
-  const split = rest && withRoofs(wasm, arena, rest, o)
   if (rest) cuts.push(rest)
   if (label) cuts.push(label.cut)
-  solids.terrain = cuts.length ? arena.keep(land.subtract(arena.keep(Manifold.union(cuts)))) : land
-  solids.terrain.status() // Cut now, while the blocks are being built.
+  const more = rest ? toMesh(rest) : undefined
+  // Cut now, while the blocks are being built, and with as little in memory as possible.
+  let terrain = land
+  for (const cut of cuts) {
+    const whole = terrain
+    terrain = arena.keep(whole.subtract(cut))
+    terrain.status()
+    arena.drop(whole)
+    arena.drop(cut)
+  }
+  done.terrain = toMesh(terrain)
+  arena.drop(terrain)
 
   const pieces = (await started?.pieces) ?? []
-  for (const role of HOUSES) {
-    const more = split?.[role]
-    const mesh = joinPieces(wasm, pieces, role, more && toMesh(more))
-    if (mesh) done[role] = mesh
-  }
-  for (const [role, solid] of Object.entries(solids) as [Role, Manifold][]) done[role] = toMesh(solid)
-  return done
+  const building = joinPieces(wasm, pieces, more)
+  return { ...done, ...(building && { building }) }
 
   /** The detailed buildings on their foundations, in groups that do not touch. */
   function cityBlocks(): BlockJob[] {
@@ -112,12 +119,18 @@ export async function buildSolids(
       placed.delete()
       return mesh
     })
-    const columns = arena.keep(solidOf(wasm, sideBySide(foundations)))
-    cuts.push(columns)
-    const sunk = local.keep(columns.intersect(land)).decompose().map((one) => local.keep(one))
-    const near = Array.from(footprints, (): Manifold[] => [])
+    // A few at a time, because a whole city at once takes more memory than phones have.
+    const sunk = batches(foundations).flatMap((batch) => {
+      const columns = arena.keep(solidOf(wasm, sideBySide(batch)))
+      cuts.push(columns)
+      const own = new Arena()
+      const meshes = own.keep(columns.intersect(land)).decompose().map((one) => toMesh(own.keep(one)))
+      own.free()
+      return meshes
+    })
+    const near = Array.from(footprints, (): Mesh[] => [])
     for (const one of sunk) {
-      const { min, max } = one.boundingBox()
+      const { min, max } = boundsOf(one.positions)
       let [best, least] = [0, Infinity]
       boxes.forEach((box, i) => {
         const off = Math.abs(box.min[0] - min[0]) + Math.abs(box.min[1] - min[1]) + Math.abs(box.max[0] - max[0]) + Math.abs(box.max[1] - max[1])
@@ -136,7 +149,7 @@ export async function buildSolids(
       area: own.flatMap((i) => footprints[i].toPolygons()),
       buildings: extra.buildings.filter((_, b) => own.some((i) =>
         bounds[b].min[0] < boxes[i].max[0] && bounds[b].max[0] > boxes[i].min[0] && bounds[b].min[1] < boxes[i].max[1] && bounds[b].max[1] > boxes[i].min[1])),
-      foundations: own.flatMap((i) => near[i]).map(toMesh),
+      foundations: own.flatMap((i) => near[i]),
     }))
   }
 
@@ -172,6 +185,21 @@ export async function buildSolids(
     const trim = column(top + Math.max(...own.map((r) => r.rise)) + 1)
     return [column(top), ...own.map((roof) => arena.keep(arena.keep(gable(wasm, roof, bottom, top)).intersect(trim)))]
   }
+}
+
+/** Splits foundations into groups of roughly equal size. */
+function batches(meshes: Mesh[]): Mesh[][] {
+  const groups: Mesh[][] = []
+  let room = 0
+  for (const mesh of meshes) {
+    if (room <= 0) {
+      groups.push([])
+      room = BATCH
+    }
+    groups.at(-1)!.push(mesh)
+    room -= mesh.indices.length / 3
+  }
+  return groups
 }
 
 function boundsOf(positions: Float32Array) {

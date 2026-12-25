@@ -2,7 +2,7 @@
   import { onMount } from 'svelte'
   import * as THREE from 'three'
   import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-  import type { Part } from '../core/types'
+  import { surfaces, type Part } from '../core/types'
 
   type Props = { parts: Part[]; size: [number, number] }
   let { parts, size }: Props = $props()
@@ -27,7 +27,7 @@
     group.traverse((node) => {
       if (node instanceof THREE.Mesh || node instanceof THREE.LineLoop) {
         node.geometry.dispose()
-        node.material.dispose()
+        for (const material of [node.material].flat()) material.dispose()
       }
     })
     group.clear()
@@ -35,11 +35,15 @@
 
   $effect(() => {
     empty(model)
-    for (const { mesh, color } of parts) {
+    for (const part of parts) {
       const geometry = new THREE.BufferGeometry()
-      geometry.setAttribute('position', new THREE.BufferAttribute(mesh.positions, 3))
-      geometry.setIndex(new THREE.BufferAttribute(mesh.indices, 1))
-      model.add(new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color, roughness: 0.85, flatShading: true })))
+      geometry.setAttribute('position', new THREE.BufferAttribute(part.mesh.positions, 3))
+      geometry.setIndex(new THREE.BufferAttribute(part.mesh.indices, 1))
+      const materials = surfaces([part]).map(({ color, ranges }, i) => {
+        for (const [from, to] of ranges) geometry.addGroup(from, to - from, i)
+        return new THREE.MeshStandardMaterial({ color, roughness: 0.85, flatShading: true })
+      })
+      model.add(new THREE.Mesh(geometry, materials))
     }
     draw()
   })

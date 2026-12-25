@@ -75,7 +75,7 @@ export function settings(center: [number, number], groundWidth: number, mm = 180
     },
     inlays: { water: { depth: 0.8, raise: -0.4 }, road: { depth: 0.6, raise: 0.2 }, ice: skin, rock: skin, forest: skin, grass: skin, town: skin },
     label: { title: 'Test', detail: describePlace(center, scaleOf(frame)), heights: 'm', color: '#d9cdb4', raise: 0.6 },
-    fillBlanks: true, detail: false, roofs: false, base: 2, exaggeration: 1, buildingScale: 1, smoothing: 1,
+    fine: true, fillBlanks: true, detail: false, roofs: false, base: 2, exaggeration: 1, buildingScale: 1, smoothing: 1,
     ...over,
   }
 }

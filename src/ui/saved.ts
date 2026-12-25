@@ -18,6 +18,8 @@ export type Saved = {
     level?: number
   } | null
   layers: Record<Role, Layer>; exaggeration: number; buildingScale: number
+  /** For full color and resin printers. */
+  fine: boolean
   fillBlanks: boolean
   detail: boolean
   roofs: boolean
@@ -34,7 +36,7 @@ export const defaults: Saved = {
     town: layer('#c4886a'), road: layer('#4a4a4a'), building: layer('#f2f2f2'), roof: layer('#b5553c'), flat: layer('#b4b1ab'),
   },
   label: { on: true, title: '', heights: true, unit: 'm', color: '#4a4a4a', raise: 0.6 }, place: null,
-  exaggeration: 1, buildingScale: 1, fillBlanks: true, detail: true, roofs: true,
+  exaggeration: 1, buildingScale: 1, fine: false, fillBlanks: true, detail: true, roofs: true,
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -84,6 +86,7 @@ export function readSaved(input: unknown): Saved {
     })) as Record<Role, Layer>,
     exaggeration: number(s.exaggeration, 0.5, 5, d.exaggeration),
     buildingScale: number(s.buildingScale, 0.5, 3, d.buildingScale),
+    fine: flag(s.fine, d.fine),
     fillBlanks: flag(s.fillBlanks, d.fillBlanks),
     detail: flag(s.detail, d.detail),
     roofs: flag(s.roofs, d.roofs),
@@ -93,7 +96,7 @@ export function readSaved(input: unknown): Saved {
 /** Short settings in links and where they belong. The layers go by their role. */
 const SHORT = {
   r: 'rotation', x: 'exaggeration', b: 'buildingScale',
-  blanks: 'fillBlanks', detail: 'detail', pitched: 'roofs',
+  fine: 'fine', blanks: 'fillBlanks', detail: 'detail', pitched: 'roofs',
 } as const
 const LABEL = { label: 'on', t: 'title', heights: 'heights', u: 'unit', lc: 'color', lr: 'raise' } as const
 

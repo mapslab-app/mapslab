@@ -1,13 +1,13 @@
 import type { ManifoldToplevel } from 'manifold-3d'
 import type { Font } from 'opentype.js'
 import type { CoverSource, FeatureSource, HeightSource } from '../sources/source'
-import { describeHeights, labelSolid, layoutLabel, type LabelText, type Unit } from './label'
+import { describeHeights, labelDepth, labelSolid, layoutLabel, type LabelText, type Unit } from './label'
 import { Arena, layoutAreas } from './layers'
 import { minFeature, swapEstimate } from './printability'
 import { mmPerMeter, type Frame } from './project'
 import { buildSolids, toMesh, type Inlay } from './solids'
 import { surface } from './terrain'
-import { ROLES, type Part, type Role, type Skin, type Tool } from './types'
+import { ROLES, SKINS, type Part, type Role, type Skin, type Tool } from './types'
 
 export type Settings = {
   frame: Frame
@@ -82,6 +82,7 @@ export async function buildModel(
     loadCover(),
     s.label ? sources.fonts() : [],
   ])
+  signal?.throwIfAborted()
   lap('download')
 
   const arena = new Arena()
@@ -90,7 +91,8 @@ export async function buildModel(
     const perRole = <T>(f: (role: Role) => T) => Object.fromEntries(ROLES.map((r) => [r, f(r)])) as Record<Role, T>
     const areas = layoutAreas(wasm, arena, features, {
       size: frame.size,
-      rim: 3 * tool('terrain').lineWidth,
+      // The letters reach into the wall, and nothing else may be there.
+      rim: Math.max(3 * tool('terrain').lineWidth, s.label ? labelDepth(s.label.raise) : 0),
       mmPerMeter: k,
       minFeature: perRole((r) => minFeature(tool(r))),
       enabled: perRole((r) => s.assign[r] !== null),
@@ -103,20 +105,20 @@ export async function buildModel(
     const lettering = s.label && layoutLabel(
       fonts, { ...s.label, heights: s.label.heights ? describeHeights(grid.meters, s.label.heights) : '' }, frame.size[0],
     )
-    const base = Math.ceil(Math.max(s.base, lettering?.band ?? 0) / s.layerHeight) * s.layerHeight
+    const base = Math.ceil(Math.max(s.base, lettering?.band ?? 0) / s.layerHeight - 1e-6) * s.layerHeight
     const label = s.label && lettering?.rings.length ? labelSolid(wasm, arena, lettering.rings, s.label.raise) : null
     const ground = surface(grid, frame.size, {
       mmPerMeter: k, exaggeration: s.exaggeration, base, smoothing: s.smoothing,
     })
     const solids = buildSolids(wasm, arena, ground, areas, label, {
-      inlays: s.inlays, skin: 2 * tool('terrain').lineWidth, embed: 0.6, layerHeight: s.layerHeight,
+      inlays: s.inlays, skin: 2 * Math.max(...SKINS.map((role) => tool(role).lineWidth)), embed: 0.6, layerHeight: s.layerHeight,
     })
     const parts = ROLES.flatMap((role): Part[] => {
       const solid = solids[role]
       if (!solid || solid.isEmpty()) return []
       return [{ role, name: NAMES[role], toolId: tool(role).id, mesh: toMesh(solid) }]
     })
-    if (s.label && label) parts.push({ role: 'label', name: 'Label', toolId: s.label.toolId, mesh: toMesh(label.solid) })
+    if (s.label && label && !label.solid.isEmpty()) parts.push({ role: 'label', name: 'Label', toolId: s.label.toolId, mesh: toMesh(label.solid) })
     const tools = s.tools.filter((t) => parts.some((p) => p.toolId === t.id))
     for (const part of parts) part.toolId = tools.findIndex((t) => t.id === part.toolId) + 1
     lap('solids')

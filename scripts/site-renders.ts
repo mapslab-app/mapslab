@@ -18,6 +18,7 @@ async function cropToWall(png: Buffer) {
   const { data, info } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
   const solid = (x: number, y: number) => data[(y * info.width + x) * 4 + 3] > 250
   const middle = info.width >> 1
+  if (!Array.from({ length: info.height }, (_, y) => solid(middle, y)).some(Boolean)) throw new Error('The render is empty')
   let bottom = info.height - 1
   while (!solid(middle, bottom)) bottom--
   bottom -= 3

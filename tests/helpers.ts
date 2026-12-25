@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import Module from 'manifold-3d'
 import { init as initWebp } from '@jsquash/webp/decode.js'
@@ -31,7 +31,10 @@ export const cached: GetBytes = async (url) => {
   const reply = await fetch(url, { headers: { 'User-Agent': 'mapslab-tests' } })
   if (!reply.ok && reply.status !== 404 && reply.status !== 204) throw new Error(`${reply.status} for ${url}`)
   const bytes = reply.status === 200 ? new Uint8Array(await reply.arrayBuffer()) : null
-  writeFileSync(file, bytes ?? new Uint8Array(0))
+  // Test files run side by side and must never read a half-written tile.
+  const draft = `${file}.${process.pid}`
+  writeFileSync(draft, bytes ?? new Uint8Array(0))
+  renameSync(draft, file)
   return bytes
 }
 
@@ -69,7 +72,7 @@ export function settings(center: [number, number], groundWidth: number, mm = 180
     frame,
     tools: colors.map((color, i) => ({ id: i + 1, nozzle: 0.4, lineWidth: 0.42, color })),
     assign: { terrain: 1, water: 2, grass: 3, road: 4, building: 5, ice: 5, rock: 6, forest: 7 },
-    inlays: { water: { depth: 0.8, raise: -0.4 }, road: skin, ice: skin, rock: skin, forest: skin, grass: skin },
+    inlays: { water: { depth: 0.8, raise: -0.4 }, road: { depth: 0.6, raise: 0.2 }, ice: skin, rock: skin, forest: skin, grass: skin },
     label: { title: 'Test', detail: describePlace(center, scaleOf(frame)), heights: 'm', toolId: 1, raise: 0.6 },
     fillBlanks: true, roofs: false, layerHeight: 0.2, base: 2, exaggeration: 1, buildingScale: 1, smoothing: 1,
     ...over,

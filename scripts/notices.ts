@@ -9,6 +9,7 @@ const lock = JSON.parse(readFileSync('package-lock.json', 'utf8')).packages as R
 const licenseFiles = (path: string) =>
   readdirSync(path, { recursive: true, encoding: 'utf8' })
     .filter((f) => !f.includes('node_modules') && /(^|\/)(licen[sc]e|notice|copying)[^/]*$/i.test(f))
+    .sort()
     .map((f) => readFileSync(join(path, f), 'utf8').trim())
 
 const MIT = readFileSync('scripts/mit.txt', 'utf8').trim()
@@ -21,7 +22,10 @@ function fallback(path: string, license?: string): string {
   return `Copyright (c) ${typeof author === 'string' ? author : (author?.name ?? 'the authors')}\n${source ?? ''}\n\n${MIT}`
 }
 
-const sections = Object.entries(lock).filter(([path, p]) => path && !p.dev).map(([path, p]) => {
+/** Only a development package here, but three ships a copy of its decoder, which the landing page uses. */
+const COPIED = 'node_modules/meshoptimizer'
+
+const sections = Object.entries(lock).filter(([path, p]) => path && !path.includes('/@types/') && (!p.dev || path === COPIED)).map(([path, p]) => {
   const texts = licenseFiles(path)
   const body = texts.length ? texts.join('\n\n') : fallback(path, p.license)
   return `${path.replace(/^.*node_modules\//, '')} ${p.version} (${p.license})\n\n${body}`

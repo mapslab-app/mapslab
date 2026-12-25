@@ -25,6 +25,12 @@ export function fromMercator([x, y]: [number, number]): [number, number] {
   return [(x - 0.5) * 360, (Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) * 180) / Math.PI]
 }
 
+/** Brings a position back onto the map: longitude wraps around, and the projection ends near 85 degrees. */
+export const onMap = ([lon, lat]: [number, number]): [number, number] => [
+  lon >= -180 && lon <= 180 ? lon : lon - 360 * Math.floor((lon + 180) / 360),
+  Math.min(85, Math.max(-85, lat)),
+]
+
 /** Mercator (0..1) to model mm. Mercator stretch is constant enough within one print to treat as linear. */
 export function mercatorToModel(f: Frame): Affine {
   const [cx, cy] = toMercator(f.center)
@@ -53,16 +59,34 @@ export function corners(f: Frame): [number, number][] {
   return ([[0, 0], [w, 0], [w, h], [0, h]] as const).map(([x, y]) => fromMercator(apply(back, x, y)))
 }
 
+/** Across the 180th meridian `x` runs below 0 or past the last column, so neighbors stay neighbors. */
 export type TileId = { z: number; x: number; y: number }
 
-export function tilesCovering(f: Frame, z: number): TileId[] {
+/** The column to download for a tile that may lie across the 180th meridian. */
+export const columnOf = ({ z, x }: TileId) => x - 2 ** z * Math.floor(x / 2 ** z)
+
+function tileRange(f: Frame, z: number) {
   const n = 2 ** z
   const points = corners(f).map(toMercator)
   const xs = points.map((p) => Math.floor(p[0] * n))
   const ys = points.map((p) => Math.floor(p[1] * n))
+  return {
+    left: Math.min(...xs), right: Math.max(...xs),
+    top: Math.max(0, Math.min(...ys)), bottom: Math.min(n - 1, Math.max(...ys)),
+  }
+}
+
+/** Counts without listing: near the poles a frame can cover millions of tiles. */
+export function tileCount(f: Frame, z: number): number {
+  const { left, right, top, bottom } = tileRange(f, z)
+  return (right - left + 1) * Math.max(0, bottom - top + 1)
+}
+
+export function tilesCovering(f: Frame, z: number): TileId[] {
+  const { left, right, top, bottom } = tileRange(f, z)
   const tiles: TileId[] = []
-  for (let y = Math.max(0, Math.min(...ys)); y <= Math.min(n - 1, Math.max(...ys)); y++) {
-    for (let x = Math.min(...xs); x <= Math.max(...xs); x++) tiles.push({ z, x, y })
+  for (let y = top; y <= bottom; y++) {
+    for (let x = left; x <= right; x++) tiles.push({ z, x, y })
   }
   return tiles
 }
@@ -75,7 +99,7 @@ const MAX_TILES_WITH_BUILDINGS = 90
 /** The most detailed map zoom that covers the frame with a reasonable download. */
 export function featureZoom(f: Frame): number {
   let z = 14
-  while (z > 6 && tilesCovering(f, z).length > (z === BUILDING_ZOOM ? MAX_TILES_WITH_BUILDINGS : MAX_TILES)) z--
+  while (z > 6 && tileCount(f, z) > (z === BUILDING_ZOOM ? MAX_TILES_WITH_BUILDINGS : MAX_TILES)) z--
   return z
 }
 

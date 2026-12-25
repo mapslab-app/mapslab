@@ -27,10 +27,14 @@ const fonts = once(() => Promise.all([latin, latinExt, cyrillic, greek, vietname
 // Built workers live in assets/, one level below the page.
 const landcover = new URL(import.meta.env.DEV ? '/landcover/' : '../landcover/', self.location.href).href
 const sources = { features: openFreeMap(), heights: mapterhorn(), cover: worldCover(landcover), fonts }
-const wasm: Promise<ManifoldToplevel> = Module({ locateFile: () => wasmUrl }).then((m) => {
-  ;(m as { setup?: () => void }).setup?.()
-  return m
+const loadWasm = () => once(async (): Promise<ManifoldToplevel> => {
+  const module = await Module({ locateFile: () => wasmUrl })
+  ;(module as { setup?: () => void }).setup?.()
+  return module
 })
+let wasm = loadWasm()
+// A head start. If it fails, the first build tries again and reports the problem.
+wasm().catch(() => {})
 let model: Result | undefined
 let loading: AbortController | undefined
 
@@ -38,8 +42,8 @@ self.onmessage = async ({ data }: MessageEvent<Request>) => {
   try {
     if (data.type === 'build') {
       loading?.abort()
-      loading = new AbortController()
-      model = await buildModel(await wasm, sources, data.settings, loading.signal)
+      const { signal } = (loading = new AbortController())
+      model = await buildModel(await wasm(), sources, data.settings, signal)
       postMessage({ id: data.id, result: model } satisfies Reply)
     } else {
       if (!model) throw new Error('Build a model first')
@@ -47,7 +51,8 @@ self.onmessage = async ({ data }: MessageEvent<Request>) => {
       postMessage({ id: data.id, file } satisfies Reply, { transfer: [file.buffer] })
     }
   } catch (error) {
-    if (error instanceof DOMException && error.name === 'AbortError') return
+    // A module that ran out of memory stays broken, so the next build gets a fresh one.
+    if (data.type === 'build') wasm = loadWasm()
     postMessage({ id: data.id, error: error instanceof Error ? error.message : String(error) } satisfies Reply)
   }
 }

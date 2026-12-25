@@ -10,9 +10,9 @@
 
 <section>
   <h2>Layers</h2>
-  <div class="choice">
-    <label><input type="radio" value="multi" bind:group={app.colors} /> Several colors</label>
-    <label><input type="radio" value="single" bind:group={app.colors} /> One color</label>
+  <div class="choice" role="radiogroup" aria-label="Number of colors">
+    <label><input type="radio" name="colors" value="multi" bind:group={app.colors} /> Several colors</label>
+    <label><input type="radio" name="colors" value="single" bind:group={app.colors} /> One color</label>
   </div>
   <ul>
     {#each ROLES as role (role)}
@@ -51,11 +51,11 @@
   {/if}
   <label class="slider">
     <span>Terrain height <small>{app.exaggeration}×</small></span>
-    <input type="range" min="0.5" max="5" step="0.5" bind:value={app.exaggeration} />
+    <input type="range" aria-valuetext="{app.exaggeration} times" min="0.5" max="5" step="0.5" bind:value={app.exaggeration} />
   </label>
   <label class="slider">
     <span>Building height <small>{app.buildingScale}×</small></span>
-    <input type="range" min="0.5" max="3" step="0.25" bind:value={app.buildingScale} />
+    <input type="range" aria-valuetext="{app.buildingScale} times" min="0.5" max="3" step="0.25" bind:value={app.buildingScale} />
   </label>
   {#if app.layers.building.on}
     <label>

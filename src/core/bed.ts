@@ -20,5 +20,7 @@ export function placeOnBed(dialect: Dialect, [width, depth]: [number, number]): 
   const [bedWidth, bedDepth] = beds.find(([w, d]) => width <= w - 2 * EDGE && depth <= d - 2 * EDGE) ?? beds.at(-1)!
   let x = (bedWidth - width) / 2
   if (dialect === 'bambu') x = Math.max(x, Math.min(CUTTER, bedWidth - EDGE - width))
+  // Too deep for the margin: leave the same little space in front and behind.
+  if (depth > bedDepth - 2 * EDGE) return [x, (bedDepth - depth) / 2]
   return [x, Math.max(EDGE, Math.min((bedDepth - depth) / 2, bedDepth - EDGE - TOWER - depth))]
 }

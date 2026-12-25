@@ -19,7 +19,8 @@ const RELS = `<?xml version="1.0" encoding="UTF-8"?>
 </Relationships>`
 
 export function xml(text: string): string {
-  return text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
+  // XML has no way to write most control characters, and slicers reject a file that contains one.
+  return text.replace(/[\0-\x08\x0b\x0c\x0e-\x1f]/g, '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 }
 
 export function infoMetadata(info: ModelInfo): string {

@@ -7,7 +7,11 @@
     <meta name="description" content="Pick a square on the map and print it in color: terrain, houses, water, streets, forest and glaciers. Runs in your browser and exports a multicolor 3MF." />
     <meta name="theme-color" content="#c9dcea" />
     <link rel="icon" href="./src/icon.svg" type="image/svg+xml" />
-    <script>document.documentElement.classList.add('js')</script>
+    <script>
+      // Hides what main.ts reveals later. If that script does not arrive, everything shows at once.
+      document.documentElement.classList.add('js')
+      addEventListener('load', () => 'ready' in document.documentElement.dataset || document.documentElement.classList.remove('js'))
+    </script>
     <link rel="stylesheet" href="./src/style.css" />
     <script type="module" src="./src/main.ts"></script>
   </head>
@@ -65,7 +69,7 @@
       <section class="how" id="how">
         <h2 data-reveal>From the map to your slicer</h2>
         <figure class="map" data-reveal>
-          <img src="./src/img/app-map.webp" width="1900" height="1720" loading="lazy" alt="The app's map of Amsterdam with an orange frame around the center." />
+          <img src="./src/img/app-map.webp" srcset="./src/img/app-map-900.webp 900w, ./src/img/app-map.webp 1900w" sizes="(max-width: 47.99em) 100vw, 58vw" width="1900" height="1720" loading="lazy" alt="The app's map of Amsterdam with an orange frame around the center." />
         </figure>
         <ol class="steps">
           <li data-reveal>

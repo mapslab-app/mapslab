@@ -2,7 +2,7 @@ import type { CrossSection, Manifold, ManifoldToplevel } from 'manifold-3d'
 import type { Lettering } from './label'
 import type { Arena, Areas } from './layers'
 import { gable, ridgePoints, type Roof } from './roofs'
-import { eroded, heightAt, terrainMesh, type Surface } from './terrain'
+import { eroded, gridPoints, heightAt, terrainMesh, type Surface } from './terrain'
 import { SKINS, type Mesh, type Role, type Skin } from './types'
 
 /** Terrain detail below this many mm is merged away. A print layer is several times thicker. */
@@ -23,8 +23,13 @@ export function buildSolids(
   const { Manifold } = wasm
   const solidUnder = (s: Surface) => {
     const { positions, indices } = terrainMesh(s)
-    const dense = arena.keep(new Manifold(new wasm.Mesh({ numProp: 3, vertProperties: positions, triVerts: indices })))
-    return arena.keep(dense.simplify(FLATNESS))
+    const dense = new Manifold(new wasm.Mesh({ numProp: 3, vertProperties: positions, triVerts: indices }))
+    try {
+      return arena.keep(dense.simplify(FLATNESS))
+    } finally {
+      // By far the largest mesh, so it does not wait for the arena.
+      dense.delete()
+    }
   }
   const land = solidUnder(ground)
   const core = solidUnder(eroded(ground, o.skin))
@@ -43,8 +48,10 @@ export function buildSolids(
     cuts.push(cut)
   }
 
+  /** Even the lowest building stands a layer above the streets. */
+  const clearance = o.layerHeight + (solids.road ? Math.max(0, o.inlays.road.raise) : 0)
   const blocks = areas.buildings.flatMap(({ height, area, roofs }) =>
-    area.decompose().flatMap((footprint) => block(arena.keep(footprint), height, roofs)),
+    area.decompose().map((footprint) => arena.keep(footprint)).flatMap((footprint) => block(footprint, height, roofs)),
   )
   if (blocks.length) {
     solids.building = arena.keep(Manifold.union(blocks))
@@ -58,19 +65,20 @@ export function buildSolids(
   function block(footprint: CrossSection, height: number, roofs: Roof[]): Manifold[] {
     let low = Infinity
     let high = -Infinity
-    for (const ring of footprint.toPolygons()) {
-      for (const [x, y] of ring) {
-        const z = heightAt(ground, x, y)
-        low = Math.min(low, z)
-        high = Math.max(high, z)
-      }
+    const { min, max } = footprint.bounds()
+    // Large buildings can span a dip or a hump that their outline never touches.
+    const within = gridPoints(ground, min, max)
+    const winding = within.length ? footprint.windingNumber(within) : []
+    for (const [x, y] of [...footprint.toPolygons().flat(), ...within.filter((_, i) => winding[i])]) {
+      const z = heightAt(ground, x, y)
+      low = Math.min(low, z)
+      high = Math.max(high, z)
     }
     const snap = (z: number) => Math.round(z / o.layerHeight) * o.layerHeight
     const bottom = Math.max(o.layerHeight, snap(low - o.embed))
-    const top = Math.max(snap((low + high) / 2 + height), snap(high) + o.layerHeight)
+    const top = Math.max(snap((low + high) / 2 + height), snap(high + clearance))
     const column = (z: number) => arena.keep(arena.keep(footprint.extrude(z - bottom)).translate(0, 0, bottom))
 
-    const { min, max } = footprint.bounds()
     const own = roofs.filter((roof) => {
       const [x, y] = roof.center
       return x > min[0] && x < max[0] && y > min[1] && y < max[1]

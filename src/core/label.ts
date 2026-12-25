@@ -15,6 +15,8 @@ const HEIGHTS = 0.7
 const SPACE = 0.7
 const FOOT = 1.6
 const HEAD = 1.5
+/** Least plain wall above and below the lettering, for stacked accents and deep descenders. */
+const EDGE = 0.2
 
 export type Unit = 'm' | 'ft'
 export type LabelText = { title: string; detail: string; /** Set smaller, right behind the title. */ heights?: string }
@@ -35,16 +37,35 @@ export function layoutLabel(fonts: Font[], { title, detail, heights = '' }: Labe
   const heading = (cap: number, baseline: number) =>
     [...set(title, cap, SIDE, baseline), ...set(heights, cap * HEIGHTS, SIDE + heightsAt * cap, baseline)]
 
+  if (!natural.title) {
+    const cap = Math.min(DETAIL, room / natural.detail)
+    return fit(set(detail, cap, SIDE, FOOT), FOOT + cap + HEAD)
+  }
   if (natural.title * TITLE + natural.detail * DETAIL + GAP <= room) {
     const right = width - SIDE - natural.detail * DETAIL
-    const rings = [...heading(TITLE, FOOT), ...set(detail, DETAIL, title || heights ? right : SIDE, FOOT)]
-    return { rings, band: FOOT + TITLE + HEAD, missing: [...missing].join('') }
+    const rings = [...heading(TITLE, FOOT), ...set(detail, DETAIL, right, FOOT)]
+    return fit(rings, FOOT + TITLE + HEAD)
   }
   const titleCap = Math.min(TITLE, room / natural.title)
   const detailCap = Math.min(DETAIL, room / natural.detail)
   const upper = FOOT + detailCap + 0.5 * titleCap
   const rings = [...set(detail, detailCap, SIDE, FOOT), ...heading(titleCap, upper)]
-  return { rings, band: upper + titleCap + HEAD, missing: [...missing].join('') }
+  return fit(rings, upper + titleCap + HEAD)
+
+  /** Lifts the lettering off the bed and grows the wall where a letter needs it. */
+  function fit(rings: Ring[], band: number): LabelLayout {
+    let [low, high] = [Infinity, -Infinity]
+    for (const [, y] of rings.flat()) {
+      low = Math.min(low, y)
+      high = Math.max(high, y)
+    }
+    const lift = Math.max(0, EDGE - low)
+    return {
+      rings: lift ? rings.map((ring) => ring.map(([x, y]): [number, number] => [x, y + lift])) : rings,
+      band: Math.max(band, high + EDGE) + lift,
+      missing: [...missing].join(''),
+    }
+  }
 
   function* glyphs(text: string) {
     let x = 0
@@ -110,6 +131,9 @@ export type Lettering = {
   cut: Manifold
 }
 
+/** How far the letter color reaches into the wall, in mm. */
+export const labelDepth = (raise: number) => Math.max(0, -raise) + BACKING
+
 /**
  * Stands the outlines up in the front wall (y = 0), facing the viewer.
  * `raise` is how far the letters stand out in mm; negative values engrave them.
@@ -120,7 +144,7 @@ export function labelSolid(wasm: ManifoldToplevel, arena: Arena, rings: Ring[], 
     const standing = arena.keep(arena.keep(flat.extrude(back - front)).rotate(90, 0, 0))
     return arena.keep(standing.translate(0, back, 0))
   }
-  const back = Math.max(0, -raise) + BACKING
+  const back = labelDepth(raise)
   // The cut starts in front of the wall, so no film of zero thickness is left on it.
   return { solid: slab(-raise, back), cut: slab(-2, back) }
 }

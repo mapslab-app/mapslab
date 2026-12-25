@@ -1,17 +1,22 @@
 import decodeWebp from '@jsquash/webp/decode.js'
-import { apply, EARTH, invert, mercatorToModel, tilesCovering } from '../core/project'
-import { getBytes, type GetBytes, type HeightSource } from './source'
+import { apply, columnOf, EARTH, invert, mercatorToModel, tileCount, tilesCovering } from '../core/project'
+import { getBytes, inParallel, type GetBytes, type HeightSource } from './source'
 
 const TILE = 512
 const GLOBAL_ZOOM = 12
 const MAX_ZOOM = 17
 const MAX_TILES = 36
+const PARALLEL = 8
 
 /**
  * Decodes in WebAssembly, never through a canvas. Safari alters canvas pixels slightly to stop
  * fingerprinting, and one step of red is 256 m of height.
  */
-const decode = async (webp: Uint8Array) => (await decodeWebp(webp.slice().buffer)).data
+async function decode(webp: Uint8Array) {
+  const { data, width, height } = await decodeWebp(webp.slice().buffer)
+  if (width !== TILE || height !== TILE) throw new Error(`Unexpected terrain tile of ${width} by ${height} pixels`)
+  return data
+}
 
 export function mapterhorn(
   base = 'https://tiles.mapterhorn.com',
@@ -25,25 +30,32 @@ export function mapterhorn(
         (EARTH * Math.cos((frame.center[1] * Math.PI) / 180)) / (TILE * 2 ** z)
       // A little finer than the print, so no ridge is lost. Wide areas need less than the global zoom.
       let z = 5
-      while (z < MAX_ZOOM && metersPerPixel(z) > groundPerCell / 1.5 && tilesCovering(frame, z + 1).length <= MAX_TILES) z++
+      while (z < MAX_ZOOM && metersPerPixel(z) > groundPerCell / 1.5 && tileCount(frame, z + 1) <= MAX_TILES) z++
 
       // Detailed tiles exist only where a national survey does. Step down as a whole to avoid seams.
       let tiles = new Map<string, Uint8ClampedArray | Uint8Array>()
       for (; ; z--) {
-        const wanted = tilesCovering(frame, z)
-        const found = await Promise.all(wanted.map((t) => get(`${base}/${t.z}/${t.x}/${t.y}.webp`, signal)))
-        if (found.every(Boolean) || z <= GLOBAL_ZOOM) {
-          const pixels = await Promise.all(found.map((bytes) => (bytes ? decode(bytes) : null)))
-          tiles = new Map(wanted.flatMap((t, i) => (pixels[i] ? [[`${t.x}/${t.y}`, pixels[i]]] : [])))
-          break
-        }
+        const found = new Map<string, Uint8Array>()
+        let stepDown = false
+        await inParallel(tilesCovering(frame, z), PARALLEL, async (t) => {
+          if (stepDown) return
+          const bytes = await get(`${base}/${t.z}/${columnOf(t)}/${t.y}.webp`, signal)
+          if (bytes) found.set(`${t.x}/${t.y}`, bytes)
+          else stepDown = z > GLOBAL_ZOOM
+        })
+        if (stepDown) continue
+        // Even the open sea has tiles, so this is a fault and not flat land.
+        if (!found.size) throw new Error('The terrain data for this area is missing')
+        tiles = new Map(await Promise.all([...found].map(async ([at, bytes]) => [at, await decode(bytes)] as const)))
+        break
       }
 
       const world = TILE * 2 ** z
       const pixel = (px: number, py: number) => {
-        const data = tiles.get(`${Math.floor(px / TILE)}/${Math.floor(py / TILE)}`)
+        const [tx, ty] = [Math.floor(px / TILE), Math.floor(py / TILE)]
+        const data = tiles.get(`${tx}/${ty}`)
         if (!data) return null
-        const i = ((py % TILE) * TILE + (px % TILE)) * 4
+        const i = ((py - ty * TILE) * TILE + (px - tx * TILE)) * 4
         return data[i] * 256 + data[i + 1] + data[i + 2] / 256 - 32768
       }
       const back = invert(mercatorToModel(frame))

@@ -28,7 +28,7 @@ function settings({ center, ground, title, rotation = 0, single }: Place): Setti
     inlays: {
       water: single ? { depth: 1, raise: -0.8 } : { depth: 0.8, raise: -0.4 },
       ice: flush, rock: flush, forest: flush, grass: flush,
-      road: single ? { depth: 0.6, raise: -0.4 } : flush,
+      road: { depth: 0.6, raise: single ? 0.4 : 0.2 },
     },
     label: { title, detail: describePlace(center, scaleOf(frame)), heights: null, toolId: single ? 1 : 7, raise: 0.6 },
     fillBlanks: true, roofs: true, layerHeight: 0.2, base: 2, exaggeration: 1, buildingScale: 1, smoothing: 1,

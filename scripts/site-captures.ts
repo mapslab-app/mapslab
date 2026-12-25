@@ -23,6 +23,7 @@ try {
   await page.setViewportSize({ width: 1280, height: 860 })
   await page.waitForTimeout(3000)
   await save(await page.locator('main').screenshot(), 'app-map')
+  await sharp(`${OUT}/app-map.webp`).resize(900).webp({ quality: 80 }).toFile(`${OUT}/app-map-900.webp`)
   await page.setViewportSize({ width: 1280, height: 1900 })
   const section = (name: string) => page.locator('aside section', { has: page.getByRole('heading', { name, exact: true }) })
   await save(await section('Size').screenshot(), 'app-size')

@@ -43,7 +43,7 @@ const fields = (v: unknown) => (isObject(v) ? v : {})
 const inRange = (v: unknown, min: number, max: number): v is number => typeof v === 'number' && v >= min && v <= max
 const number = (v: unknown, min: number, max: number, otherwise: number) => (inRange(v, min, max) ? v : otherwise)
 const flag = (v: unknown, otherwise: boolean) => (typeof v === 'boolean' ? v : otherwise)
-const color = (v: unknown, otherwise: string) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : otherwise)
+const color = (v: unknown, otherwise: string) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : otherwise)
 const oneOf = <T>(v: unknown, allowed: readonly T[], otherwise: T) => (allowed.includes(v as T) ? (v as T) : otherwise)
 const text = (v: unknown, longest: number) => (typeof v === 'string' ? v.slice(0, longest) : '')
 const pair = (v: unknown, x: [number, number], y: [number, number]): [number, number] | null =>
@@ -82,7 +82,7 @@ export function readSaved(input: unknown): Saved {
     layers: Object.fromEntries(ROLES.map((role) => {
       const l = fields(layers[role])
       const base = d.layers[role]
-      return [role, { on: flag(l.on, base.on), color: color(l.color, base.color), nozzle: oneOf(l.nozzle, NOZZLES, base.nozzle) }]
+      return [role, { on: role === 'terrain' || flag(l.on, base.on), color: color(l.color, base.color), nozzle: oneOf(l.nozzle, NOZZLES, base.nozzle) }]
     })) as Record<Role, Layer>,
     exaggeration: number(s.exaggeration, 0.5, 5, d.exaggeration),
     buildingScale: number(s.buildingScale, 0.5, 3, d.buildingScale),

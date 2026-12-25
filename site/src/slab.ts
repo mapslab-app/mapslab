@@ -1,4 +1,4 @@
-import { Box3, Color, Group, Mesh, MeshLambertMaterial, Vector3, type Object3D } from 'three'
+import { Box3, Group, Mesh, MeshLambertMaterial, Vector3, type Object3D } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 
@@ -14,8 +14,10 @@ export async function loadSlab(url: string): Promise<Slab> {
   const layers = new Map<string, Object3D>()
   scene.traverse((node) => {
     if (!(node instanceof Mesh)) return
-    const color = (node.material as { color: Color }).color
+    const original = node.material as MeshLambertMaterial
+    const { color } = original
     node.material = new MeshLambertMaterial({ color, flatShading: true })
+    original.dispose()
     node.castShadow = node.receiveShadow = true
     layers.set(node.name, node)
   })

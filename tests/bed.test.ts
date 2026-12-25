@@ -18,6 +18,10 @@ it('keeps the sizes we recommend on the bed, clear of the prime tower and the cu
   }
 })
 
+it('leaves equal space around a model that is almost as deep as the bed', () => {
+  expect(placeOnBed('bambu', [300, 318])[1]).toBe(1)
+})
+
 it('stays inside the strip both H2D nozzles reach', () => {
   const [x] = placeOnBed('bambu', [264, 264])
   expect(x).toBeGreaterThanOrEqual(25)

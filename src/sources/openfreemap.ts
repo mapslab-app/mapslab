@@ -1,6 +1,6 @@
 import { VectorTile, type VectorTileFeature } from '@mapbox/vector-tile'
 import { PbfReader } from 'pbf'
-import { apply, featureZoom, mercatorToModel, tilesCovering, type Affine, type Frame, type TileId } from '../core/project'
+import { apply, columnOf, featureZoom, mercatorToModel, tilesCovering, type Affine, type Frame, type TileId } from '../core/project'
 import { getBytes, inParallel, type FeatureSource, type Features, type GetBytes, type Ring } from './source'
 
 const GRASS_LANDUSE = new Set(['cemetery', 'pitch', 'zoo', 'playground', 'stadium'])
@@ -19,17 +19,25 @@ export function openFreeMap(tileJson = 'https://tiles.openfreemap.org/planet', g
     async load(frame, signal) {
       const index = await get(tileJson, signal)
       if (!index) throw new Error('The map data index is missing')
-      const { tiles: [template] } = JSON.parse(new TextDecoder().decode(index))
+      const template = JSON.parse(new TextDecoder().decode(index)).tiles?.[0]
+      if (typeof template !== 'string') throw new Error('The map data index names no tiles')
 
       const z = featureZoom(frame)
       const features: Features = {
         water: [], ice: [], rock: [], forest: [], grass: [], streams: [], roads: [], buildings: [],
       }
-      await inParallel(tilesCovering(frame, z), PARALLEL, async (id) => {
-        const url = template.replace('{z}', id.z).replace('{x}', id.x).replace('{y}', id.y)
+      const wanted = tilesCovering(frame, z)
+      const found = new Map<TileId, Uint8Array>()
+      await inParallel(wanted, PARALLEL, async (id) => {
+        const url = template.replace('{z}', String(id.z)).replace('{x}', String(columnOf(id))).replace('{y}', String(id.y))
         const bytes = await get(url, signal)
-        if (bytes?.length) readTile(bytes, id, frame, features)
+        if (bytes?.length) found.set(id, bytes)
       })
+      // In a fixed order, so the same place always gives the same model.
+      for (const id of wanted) {
+        const bytes = found.get(id)
+        if (bytes) readTile(bytes, id, frame, features)
+      }
       return features
     },
   }
@@ -61,7 +69,8 @@ function readTile(bytes: Uint8Array, { z, x, y }: TileId, frame: Frame, out: Fea
     if (p.brunnel !== 'tunnel') for (const line of rings) out.roads.push({ line, kind: String(p.class) })
   }
   for (const { p, rings } of each('building', 3)) {
-    if (!p.hide_3d) out.buildings.push({ rings, height: Number(p.render_height) || 5 })
+    const height = Number(p.render_height)
+    if (!p.hide_3d) out.buildings.push({ rings, height: height > 0 ? height : 5 })
   }
 }
 

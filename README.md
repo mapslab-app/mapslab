@@ -4,7 +4,7 @@ Pick a square on the map and print it in color: mountains, glaciers, forest, hou
 
 ![Zermatt and the Matterhorn, 20 km wide](docs/zermatt.jpg)
 
-The model is built in your browser, without an account. Only the map requests leave your computer: tiles from OpenFreeMap and Mapterhorn, place names from Nominatim. These services see your IP address and the area you look at. The code is in the public domain.
+The model is built in your browser, without an account. Only the map requests leave your computer: tiles from OpenFreeMap and Mapterhorn, place names from Nominatim. These services see your IP address and the area you look at. In the Alps, wide maps also load land cover from the site that hosts the app, which shows it the region. The page address holds your settings and the place, and so does the 3MF unless you turn the label off. The code is in the public domain.
 
 | Innsbruck, 2 km | Manhattan, 2 km | Mittenwald, 700 m |
 |---|---|---|
@@ -12,7 +12,7 @@ The model is built in your browser, without an account. Only the map requests le
 
 ## Print a place
 
-You need [Node.js](https://nodejs.org) 22.18 or newer.
+You need [Node.js](https://nodejs.org) 22.18 or newer (an even-numbered release: 22, 24, 26).
 
 ```
 npm install
@@ -23,7 +23,7 @@ npm run dev
 
 1. **Find a place** and drag the frame over it. It covers 300 m to 100 km.
 2. **Set the size** in millimeters, square or rectangular. Check that it fits your bed, see [Print bed sizes](#print-bed-sizes).
-3. **Pick a color per layer.** Layers with the same color share a filament, so four slots are enough if you double up. With a single filament, water and streets become relief.
+3. **Pick a color per layer.** Layers with the same color share a filament, so four slots are enough if you double up. Water lies 0.4 mm below the ground, streets and railways 0.2 mm above it. With a single filament both are doubled.
 4. **Build and download.** Open the 3MF in your slicer and set the filament colors there, because the file does not store them. Slice with 0.2 mm layers; all heights are rounded to that.
 
 The front wall carries the name, coordinates and scale, and if you like the lowest and highest point above sea level, in meters or feet. Raise the letters, engrave them, or turn them off.

@@ -4,7 +4,7 @@
   import mapWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
   import 'maplibre-gl/dist/maplibre-gl.css'
   import { onMount } from 'svelte'
-  import { corners, fromMercator, toMercator } from '../core/project'
+  import { corners, fromMercator, onMap, toMercator } from '../core/project'
   import { app, plan } from './state.svelte'
 
   setWorkerUrl(mapWorkerUrl)
@@ -12,6 +12,7 @@
   let container: HTMLDivElement
   let map: Map | undefined
   let ready = $state(false)
+  let failed = $state(false)
 
   const shape = $derived.by((): GeoJSON.Feature => {
     const ring = corners(plan.frame)
@@ -29,7 +30,7 @@
 
   export function centerHere() {
     const { lng, lat } = map!.getCenter()
-    app.center = [lng, lat]
+    app.center = onMap([lng, lat])
   }
 
   /** Zoom at which the frame fills about two thirds of the view. */
@@ -48,7 +49,12 @@
       attributionControl: {},
     })
     map.addControl(new NavigationControl(), 'top-right')
+    map.on('error', ({ error }) => {
+      console.warn(error)
+      if (!ready) failed = true
+    })
     map.on('load', () => {
+      failed = false
       map!.addSource('frame', { type: 'geojson', data: shape })
       map!.addLayer({ id: 'frame-fill', type: 'fill', source: 'frame', paint: { 'fill-color': '#e4572e', 'fill-opacity': 0.14 } })
       map!.addLayer({ id: 'frame-line', type: 'line', source: 'frame', paint: { 'line-color': '#e4572e', 'line-width': 3 } })
@@ -68,23 +74,26 @@
     const from = toMercator([start.lngLat.lng, start.lngLat.lat])
     const origin = toMercator(app.center)
     const onMove = (e: MapMouseEvent | MapTouchEvent) => {
+      // A second finger means zooming the map.
+      if ('points' in e && e.points.length > 1) return stop()
       const to = toMercator([e.lngLat.lng, e.lngLat.lat])
-      app.center = fromMercator([origin[0] + to[0] - from[0], origin[1] + to[1] - from[1]])
+      app.center = onMap(fromMercator([origin[0] + to[0] - from[0], origin[1] + to[1] - from[1]]))
     }
     map!.on(move, onMove)
     // The pointer may be released outside the map.
     const ended = new AbortController()
-    for (const end of ['mouseup', 'touchend', 'touchcancel', 'blur']) {
-      window.addEventListener(end, () => {
-        map!.off(move, onMove)
-        ended.abort()
-      }, { signal: ended.signal })
+    function stop() {
+      map!.off(move, onMove)
+      ended.abort()
     }
+    for (const end of ['mouseup', 'touchend', 'touchcancel', 'blur']) window.addEventListener(end, stop, { signal: ended.signal })
   }
 </script>
 
 <div class="map" bind:this={container}></div>
+{#if failed}<p role="alert">The map did not load completely. Check your connection and reload the page.</p>{/if}
 
 <style>
   .map { position: absolute; inset: 0; }
+  p { position: absolute; inset: 64px 12px auto; margin: 0 auto; max-width: 30em; padding: 10px 14px; background: #fff; border-radius: 5px; }
 </style>

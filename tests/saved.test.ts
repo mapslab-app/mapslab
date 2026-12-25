@@ -20,6 +20,7 @@ it('replaces everything a hostile link gets wrong', () => {
     exaggeration: NaN, buildingScale: '2', layerHeight: 0, fillBlanks: 0, roofs: 'no', __proto__: { a: 1 },
   }
   expect(readSaved(hostile)).toEqual(defaults)
+  expect(readSaved({ layers: { terrain: { on: false, color: '#F2F2F2' } } }).layers.terrain).toEqual({ on: true, color: '#f2f2f2', nozzle: 0.4 })
   expect(readSaved({ mm: 120, printer: 'old', shape: 'square' }).size).toEqual([120, 120])
   expect(readSaved({ label: { title: 'a'.repeat(500) } }).label.title).toHaveLength(60)
 })

@@ -4,11 +4,12 @@
   "description": "Pick a square on the map and print it in color",
   "private": true,
   "engines": {
-    "node": ">=22.18"
+    "node": "^22.18.0 || ^24.0.0 || >=26.0.0"
   },
   "type": "module",
   "license": "Unlicense",
   "scripts": {
+    "predev": "node scripts/notices.ts",
     "dev": "vite",
     "build": "node scripts/notices.ts && vite build && vite build site --outDir ../dist/start --emptyOutDir",
     "check": "svelte-check --tsconfig ./tsconfig.json",
@@ -34,7 +35,7 @@
     "@sveltejs/vite-plugin-svelte": "^7.4.0",
     "@types/geojson": "^7946.0.16",
     "@types/mapbox__vector-tile": "^1.3.4",
-    "@types/node": "^26.6.12",
+    "@types/node": "^22.20.8",
     "@types/opentype.js": "^1.3.10",
     "@types/three": "^0.188.0",
     "meshoptimizer": "^1.3.0",

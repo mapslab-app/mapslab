@@ -9,6 +9,7 @@ const reveal = new IntersectionObserver((entries) => {
     reveal.unobserve(target)
   }
 }, { rootMargin: '0px 0px -8% 0px' })
+document.documentElement.dataset.ready = ''
 document.querySelectorAll('[data-reveal]').forEach((node) => reveal.observe(node))
 
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T

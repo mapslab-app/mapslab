@@ -11,6 +11,8 @@ import sharp from 'sharp'
 
 const BUCKET = 'https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map'
 const OUT = 'public/landcover'
+/** The new copy grows here and replaces the old one when it is complete. */
+const DRAFT = `${OUT}.new`
 /** The source has 12000 pixels per degree. Meridians are closer together in the Alps, so cells are wider in degrees. */
 const PER_DEGREE = 12000
 const STEP = 0.5
@@ -82,10 +84,9 @@ const files: [number, number][] = []
 for (let lat = Math.floor(south / 3) * 3; lat < north; lat += 3) {
   for (let lon = Math.floor(west / 3) * 3; lon < east; lon += 3) files.push([lon, lat])
 }
-// The old copy goes only once every download is in.
 for (const [lon, lat] of files) await download(lon, lat)
-rmSync(OUT, { recursive: true, force: true })
-mkdirSync(OUT, { recursive: true })
+rmSync(DRAFT, { recursive: true, force: true })
+mkdirSync(DRAFT, { recursive: true })
 for (const [lon0, lat0] of files) {
   const file = await download(lon0, lat0)
   for (let lat = lat0; lat < lat0 + 3; lat += STEP) {
@@ -99,19 +100,21 @@ for (const [lon0, lat0] of files) {
       const packed = deflateSync(cells, { level: 9 })
       bytes += packed.length
       const name = `${lon.toFixed(1)}_${lat.toFixed(1)}`
-      writeFileSync(join(OUT, `${name}.bin`), packed)
+      writeFileSync(join(DRAFT, `${name}.bin`), packed)
       tiles.push(name)
     }
   }
   console.log(file, 'done')
 }
-writeFileSync(join(OUT, 'index.json'), `${JSON.stringify({ step: STEP, cols: COLS, rows: ROWS, tiles: tiles.sort() })}\n`)
-writeFileSync(join(OUT, 'LICENSE.txt'), `Land cover from ESA WorldCover 10 m 2021 v200, https://esa-worldcover.org
+writeFileSync(join(DRAFT, 'index.json'), `${JSON.stringify({ step: STEP, cols: COLS, rows: ROWS, tiles: tiles.sort() })}\n`)
+writeFileSync(join(DRAFT, 'LICENSE.txt'), `Land cover from ESA WorldCover 10 m 2021 v200, https://esa-worldcover.org
 © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium
 License: Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/
 
 Changes: cropped, reduced to cells of about 40 m, and grouped into ice, forest, rock, grass and other.
 `)
+rmSync(OUT, { recursive: true, force: true })
+renameSync(DRAFT, OUT)
 const all = totals.reduce((a, b) => a + b)
 console.log(`${tiles.length} tiles, ${(bytes / 1e6).toFixed(1)} MB`)
 console.log(['plain', 'ice', 'forest', 'rock', 'grass'].map((n, i) => `${n} ${((100 * totals[i]) / all).toFixed(1)}%`).join(', '))

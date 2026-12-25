@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
@@ -29,6 +29,8 @@ export type Sliced = { ok: boolean; log: string; toolsUsed: number[]; gcode: str
 export async function slice(slicer: Slicer, file: string, colors: string[]): Promise<Sliced> {
   const dir = join(OUT, `${slicer}-${file.split('/').pop()!.replace('.3mf', '')}`)
   mkdirSync(dir, { recursive: true })
+  // A slicer that crashes must not pass on the output of an earlier run.
+  for (const old of ['plate.gcode', 'sliced.3mf']) rmSync(join(dir, old), { force: true })
   const bin = join(APPS[slicer], BINARY[slicer])
   let args: string[]
   if (slicer === 'prusa') {

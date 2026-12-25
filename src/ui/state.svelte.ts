@@ -18,6 +18,9 @@ function restore(): Saved {
 
 export const app = $state(restore())
 
+/** Takes over a link that was pasted into the open page. */
+export const openLink = () => Object.assign(app, restore())
+
 export const saveToUrl = () => history.replaceState(null, '', `#${encodeURIComponent(JSON.stringify(app))}`)
 
 /** Layers with the same color and nozzle share a filament slot. */
@@ -83,12 +86,12 @@ export function currentSettings(): Settings {
     frame,
     tools: slots.tools,
     assign: slots.assign,
-    // With one filament, water and streets have to read as relief.
+    // Water lies below the ground, streets and railways above it. With one filament the relief has to do all the work.
     inlays: {
       water: { depth: single ? 1 : 0.8, raise: single ? -0.8 : -0.4 },
       ice: { depth: 0.6, raise: 0 }, rock: { depth: 0.6, raise: 0 },
       forest: { depth: 0.6, raise: 0 }, grass: { depth: 0.6, raise: 0 },
-      road: { depth: 0.6, raise: single ? -0.4 : 0 },
+      road: { depth: 0.6, raise: single ? 0.4 : 0.2 },
     },
     label: slots.label !== null ? {
       title: app.label.title.trim() || placeName,

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { placeOnBed } from '../core/bed'
   import type { Result } from '../core/pipeline'
+  import { onMap } from '../core/project'
   import type { Dialect } from '../core/types'
   import LabelPanel from './LabelPanel.svelte'
   import LayerPanel from './LayerPanel.svelte'
@@ -8,7 +9,7 @@
   import Preview from './Preview.svelte'
   import SizePanel from './SizePanel.svelte'
   import { fileInfo } from './saved'
-  import { app, currentSettings, plan, saveToUrl } from './state.svelte'
+  import { app, currentSettings, openLink, plan, saveToUrl } from './state.svelte'
   import { build, export3mf } from './worker'
 
   let picker: MapPicker
@@ -23,8 +24,14 @@
   // PrusaSlicer reads part colors from a different place than Bambu Studio and Orca, so one file cannot serve both.
   const SLICERS: [Dialect, string][] = [['bambu', 'Bambu or Orca'], ['prusa', 'PrusaSlicer']]
 
+  let started = false
   $effect(() => {
     JSON.stringify(app)
+    // A plain address stays plain until something changes.
+    if (!started) {
+      started = true
+      return
+    }
     const timer = setTimeout(saveToUrl, 300)
     return () => clearTimeout(timer)
   })
@@ -41,9 +48,11 @@
   const toSlider = (ground: number) => Math.log(ground / NEAREST) / Math.log(WIDEST / NEAREST)
   function fromSlider(t: number) {
     const ground = NEAREST * (WIDEST / NEAREST) ** t
-    const step = ground < 10_000 ? 100 : 500
+    const step = ground < 2000 ? 10 : ground < 10_000 ? 100 : 500
     return Math.round(ground / step) * step
   }
+
+  const groundText = $derived(`${(app.ground / 1000).toFixed(app.ground % 100 ? 2 : 1)} km`)
 
   async function search(event: SubmitEvent) {
     event.preventDefault()
@@ -54,7 +63,7 @@
     searchField.blur()
     try {
       const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(query)}`
-      const response = await fetch(url)
+      const response = await fetch(url, { signal: AbortSignal.timeout(10_000) })
       if (!response.ok) throw new Error(`status ${response.status}`)
       const [hit] = await response.json()
       if (!hit) {
@@ -62,7 +71,7 @@
         return
       }
       view = 'map'
-      const at: [number, number] = [Number(hit.lon), Number(hit.lat)]
+      const at = onMap([Number(hit.lon), Number(hit.lat)])
       app.place = { name: hit.name || query, at }
       picker.show(at)
     } catch (error) {
@@ -81,7 +90,9 @@
         `https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=${level}&lat=${at[1].toFixed(4)}&lon=${at[0].toFixed(4)}`,
         { signal: AbortSignal.timeout(5000) },
       )
-      const { name } = await response.json()
+      if (!response.ok) throw new Error(`status ${response.status}`)
+      const found = await response.json()
+      const name = found.name || found.display_name?.split(',')[0]
       if (name) app.place = { name, at, level }
     } catch {
       message = 'Could not look up the place name. Type one under Label if you want it on the model.'
@@ -97,7 +108,8 @@
     try {
       const result = await build(settings)
       model = { result, settings: JSON.stringify(settings), size }
-      view = 'model'
+      // Whoever changed something in the meantime stays where they are.
+      if (!stale) view = 'model'
       if (result.coverFailed) message = 'The satellite land cover could not be loaded, so unmapped land stays plain.'
     } catch (error) {
       message = `Could not build the model: ${(error as Error).message}`
@@ -115,16 +127,24 @@
       const file = await export3mf({ ...info, attribution: model.result.attribution }, dialect, placeOnBed(dialect, model.size))
       const link = document.createElement('a')
       link.href = URL.createObjectURL(new Blob([file], { type: 'model/3mf' }))
-      link.download = `${info.title.replace(/[^\p{L}\p{N}]+/gu, '-')}-${model.size.join('x')}mm.3mf`
+      link.download = `${info.title.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '') || 'mapslab'}-${model.size.join('x')}mm.3mf`
       link.click()
       setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
     } catch (error) {
+      // The builder may have lost the model, so offer to build it again.
+      model = undefined
+      view = 'map'
       message = `Export failed: ${(error as Error).message}`
     } finally {
       busy = ''
     }
   }
 </script>
+
+<svelte:window onhashchange={() => {
+  openLink()
+  picker.show(app.center)
+}} />
 
 <aside>
   <header>
@@ -139,8 +159,8 @@
   <section>
     <h2>Area</h2>
     <label class="slider">
-      <span>Ground width <small>{(app.ground / 1000).toFixed(1)} km</small></span>
-      <input type="range" min="0" max="1" step="0.005" value={toSlider(app.ground)}
+      <span>Ground width <small>{groundText}</small></span>
+      <input type="range" min="0" max="1" step="0.005" aria-valuetext={groundText} value={toSlider(app.ground)}
         oninput={(e) => (app.ground = fromSlider(e.currentTarget.valueAsNumber))} />
     </label>
     <label class="slider">
@@ -166,7 +186,8 @@
     </p>
     <p>
       Privacy: models are built on your device. OpenFreeMap, Mapterhorn and OpenStreetMap's place search see your IP
-      address and the area you look at. The page address and, with the label on, the 3MF contain the location.
+      address and the area you look at. In the Alps, wide maps also load land cover from this site, which shows its host
+      the region. The page address and, with the label on, the 3MF contain the location.
     </p>
   </section>
 
@@ -206,8 +227,8 @@
       <p class="credits"><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a></p>
     </div>
   {/if}
-  <nav>
-    <button class={{ active: view === 'map' }} onclick={() => (view = 'map')}>Map</button>
-    <button class={{ active: view === 'model' }} disabled={!model} onclick={() => (view = 'model')}>Model</button>
+  <nav aria-label="View">
+    <button aria-pressed={view === 'map'} class={{ active: view === 'map' }} onclick={() => (view = 'map')}>Map</button>
+    <button aria-pressed={view === 'model'} class={{ active: view === 'model' }} disabled={!model} onclick={() => (view = 'model')}>Model</button>
   </nav>
 </main>

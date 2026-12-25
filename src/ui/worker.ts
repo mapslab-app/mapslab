@@ -2,18 +2,28 @@ import type { Result, Settings } from '../core/pipeline'
 import type { Reply, Request } from '../core/pipeline.worker'
 import type { Dialect, ModelInfo } from '../core/types'
 
-const worker = new Worker(new URL('../core/pipeline.worker.ts', import.meta.url), { type: 'module' })
 const waiting = new Map<number, { resolve(r: Reply): void; reject(e: Error): void }>()
 let next = 0
+let worker: Worker | undefined = start()
 
-worker.onmessage = ({ data }: MessageEvent<Reply>) => {
-  const call = waiting.get(data.id)
-  waiting.delete(data.id)
-  if ('error' in data) call?.reject(new Error(data.error))
-  else call?.resolve(data)
+function start(): Worker {
+  const started = new Worker(new URL('../core/pipeline.worker.ts', import.meta.url), { type: 'module' })
+  started.onmessage = ({ data }: MessageEvent<Reply>) => {
+    const call = waiting.get(data.id)
+    waiting.delete(data.id)
+    if ('error' in data) call?.reject(new Error(data.error))
+    else call?.resolve(data)
+  }
+  started.onerror = (event) => stop(event.message)
+  started.onmessageerror = () => stop()
+  return started
 }
-worker.onerror = (event) => {
-  for (const call of waiting.values()) call.reject(new Error(event.message || 'The model builder stopped'))
+
+/** The next request starts a new worker. */
+function stop(reason?: string) {
+  worker?.terminate()
+  worker = undefined
+  for (const call of waiting.values()) call.reject(new Error(reason || 'The model builder stopped'))
   waiting.clear()
 }
 
@@ -22,6 +32,7 @@ function ask(request: WithoutId<Request>): Promise<Reply> {
   const id = next++
   return new Promise((resolve, reject) => {
     waiting.set(id, { resolve, reject })
+    worker ??= start()
     worker.postMessage({ ...request, id })
   })
 }

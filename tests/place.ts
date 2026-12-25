@@ -26,7 +26,9 @@ export function checkPlace(name: keyof typeof PLACES, tallerThan: number, roles:
       new wasm.Manifold(new wasm.Mesh({ numProp: 3, vertProperties: mesh.positions, triVerts: mesh.indices })))
     for (const solid of solids) expect(solid.status()).toBe('NoError')
     const sum = solids.reduce((v, s) => v + s.volume(), 0)
-    const joined = wasm.Manifold.union(solids).volume()
+    const union = wasm.Manifold.union(solids)
+    const joined = union.volume()
+    for (const solid of [...solids, union]) solid.delete()
     mkdirSync('tests/out', { recursive: true })
     writeFileSync(`tests/out/${name}-${size.join('x')}.json`, JSON.stringify({
       timings, height, swaps, build: built - start, check: performance.now() - built, overlap: (sum - joined) / joined,

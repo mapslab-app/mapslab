@@ -44,6 +44,16 @@ export function heightAt({ cols, rows, size, z }: Surface, x: number, y: number)
   return (z[i] * (1 - fx) + z[i + 1] * fx) * (1 - fy) + (z[i + cols] * (1 - fx) + z[i + cols + 1] * fx) * fy
 }
 
+/** The points of the height grid inside a rectangle, in mm. */
+export function gridPoints({ cols, rows, size }: Surface, min: ArrayLike<number>, max: ArrayLike<number>): [number, number][] {
+  const [dx, dy] = [size[0] / (cols - 1), size[1] / (rows - 1)]
+  const points: [number, number][] = []
+  for (let row = Math.ceil(min[1] / dy); row * dy <= max[1]; row++) {
+    for (let col = Math.ceil(min[0] / dx); col * dx <= max[0]; col++) points.push([col * dx, row * dy])
+  }
+  return points
+}
+
 /** Closed solid from the surface down to z = 0. */
 export function terrainMesh({ cols, rows, size, z }: Surface): Mesh {
   const rim: number[] = []

@@ -33,7 +33,7 @@ it('sets the heights smaller, behind the title and clear of the coordinates', ()
 
 it('keeps the lettering on the wall at any width', () => {
   for (const width of [60, 120, 208, 400]) {
-    for (const title of ['Innsbruck', 'Łódź', 'Αθήνα', 'Москва', 'Llanfairpwllgwyngyllgogerychwyrndrobwllllantysiliogogogoch', '']) {
+    for (const title of ['Innsbruck', 'Łódź', 'Αθήνα', 'Москва', 'Llanfairpwllgwyngyllgogerychwyrndrobwllllantysiliogogogoch', 'ẪḔḀ', '']) {
       for (const heights of ['', '521-965 m', '-1411 to 29032 ft']) {
         const { rings, band, missing } = layoutLabel(fonts, { title, detail, heights }, width)
         expect(missing).toBe('')
@@ -66,4 +66,10 @@ it('raises, engraves or sets the letters flush without gaps or overlaps', async 
     expect(rest.volume() + solid.volume()).toBeCloseTo(wall.volume() + raise * lettersArea, 1)
   }
   arena.free()
+})
+
+it('leaves no room for a title that is not there', () => {
+  const plain = layoutLabel(fonts, { title: '', detail }, 60)
+  expect(plain.band).toBeLessThan(6.1)
+  expect(layoutLabel(fonts, { title: '東京', detail }, 60).band).toBe(plain.band)
 })

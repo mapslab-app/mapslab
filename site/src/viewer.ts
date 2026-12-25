@@ -23,7 +23,10 @@ export async function mountViewer(stage: HTMLElement, url: string): Promise<View
   // First, because it is what fails without WebGL: no point in downloading the model then.
   const renderer = new WebGLRenderer({ antialias: true, alpha: true })
   const canvas = renderer.domElement
-  const { object, layers } = await loadSlab(url)
+  const { object, layers } = await loadSlab(url).catch((error) => {
+    renderer.dispose()
+    throw error
+  })
 
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = PCFShadowMap
@@ -35,7 +38,9 @@ export async function mountViewer(stage: HTMLElement, url: string): Promise<View
   const sun = new DirectionalLight('#ffffff', 2.15)
   sun.position.set(-260, -190, 330)
   sun.castShadow = true
-  sun.shadow.mapSize.set(4096, 4096)
+  // Phones redraw the shadow while the layers lift, so it has to be cheaper there.
+  const shadow = matchMedia('(pointer: coarse)').matches ? 2048 : 4096
+  sun.shadow.mapSize.set(shadow, shadow)
   sun.shadow.normalBias = 0.15
   sun.shadow.bias = -0.0005
   Object.assign(sun.shadow.camera, { left: -170, right: 170, top: 170, bottom: -170, near: 50, far: 900 })
@@ -137,13 +142,21 @@ export async function mountViewer(stage: HTMLElement, url: string): Promise<View
   }
   controls.addEventListener('change', draw)
   controls.addEventListener('start', stop)
-  canvas.addEventListener('keydown', ({ key }) => {
+  canvas.addEventListener('keydown', (event) => {
     const step = MathUtils.degToRad(8)
     const moves: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0] }
-    const move = moves[key]
-    if (!move) return
+    const move = moves[event.key]
+    if (!move || event.ctrlKey || event.metaKey || event.altKey) return
+    event.preventDefault()
     stop()
     place(controls.getAzimuthalAngle() + move[0], controls.getPolarAngle() + move[1])
+    draw()
+  })
+  // The still picture stands in while the graphics context is gone.
+  canvas.addEventListener('webglcontextlost', () => stage.classList.remove('is-live'))
+  canvas.addEventListener('webglcontextrestored', () => {
+    stage.classList.add('is-live')
+    renderer.shadowMap.needsUpdate = true
     draw()
   })
   new ResizeObserver(resize).observe(stage)

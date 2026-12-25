@@ -31,18 +31,64 @@ export interface CoverSource {
 
 export type GetBytes = (url: string, signal?: AbortSignal) => Promise<Uint8Array | null>
 
-/** Runs `job` for every item, at most `limit` at a time. */
+/** Runs `job` for every item, at most `limit` at a time. After a failure it starts no more. */
 export async function inParallel<T>(items: T[], limit: number, job: (item: T) => Promise<void>) {
   const queue = items.values()
+  let failed = false
   await Promise.all(Array.from({ length: limit }, async () => {
-    for (const item of queue) await job(item)
+    for (const item of queue) {
+      if (failed) return
+      try {
+        await job(item)
+      } catch (error) {
+        failed = true
+        throw error
+      }
+    }
   }))
 }
 
-/** Returns null for a tile that does not exist. */
+const ATTEMPTS = 3
+const TIMEOUT = 30_000
+
+/** Returns null for a tile that does not exist. Tries again when the server is busy or the connection drops. */
 export const getBytes: GetBytes = async (url, signal) => {
-  const response = await fetch(url, { signal })
-  if (response.status === 404 || response.status === 204) return null
-  if (!response.ok) throw new Error(`Map data request failed (${response.status}) for ${new URL(url).host}`)
-  return new Uint8Array(await response.arrayBuffer())
+  for (let attempt = 1; ; attempt++) {
+    const last = attempt === ATTEMPTS
+    try {
+      const reply = await request(url, signal)
+      if (reply.status === 404 || reply.status === 204) return null
+      if (reply.bytes) return reply.bytes
+      if (last || (reply.status !== 429 && reply.status < 500)) {
+        throw new Refused(`Map data request failed (${reply.status}) for ${host(url)}`)
+      }
+    } catch (error) {
+      if (signal?.aborted || error instanceof Refused) throw error
+      if (last) throw new Error(`No answer from ${host(url)}. Check your connection and try again.`, { cause: error })
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500 * 3 ** (attempt - 1)))
+    signal?.throwIfAborted()
+  }
+}
+
+/** An answer that another attempt would not change. */
+class Refused extends Error {}
+
+const host = (url: string) => (URL.canParse(url) ? new URL(url).host : url)
+
+/** One attempt. The time limit includes the download itself. */
+async function request(url: string, signal?: AbortSignal): Promise<{ status: number; bytes?: Uint8Array }> {
+  signal?.throwIfAborted()
+  const limit = new AbortController()
+  const cancel = () => limit.abort(signal?.reason)
+  const timer = setTimeout(() => limit.abort(new DOMException('Timed out', 'TimeoutError')), TIMEOUT)
+  signal?.addEventListener('abort', cancel)
+  try {
+    const response = await fetch(url, { signal: limit.signal })
+    if (!response.ok || response.status === 204) return { status: response.status }
+    return { status: response.status, bytes: new Uint8Array(await response.arrayBuffer()) }
+  } finally {
+    clearTimeout(timer)
+    signal?.removeEventListener('abort', cancel)
+  }
 }

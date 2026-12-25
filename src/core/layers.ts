@@ -104,16 +104,21 @@ export function layoutAreas(wasm: ManifoldToplevel, arena: Arena, features: Feat
       if (!o.enabled[cover]) continue
       share[cover].forEach((v, i) => (sum[i] += v))
       const blank = minus(inside(area(outline(sum, cols, rows, o.size))), taken)
-      skins[cover] = tidy(open(keep(skins[cover].add(blank)), min[cover]))
+      // What the map itself drew has passed this test before and stays as it is.
+      skins[cover] = tidy(keep(open(keep(skins[cover].add(blank)), min[cover]).add(skins[cover])))
       taken = keep(taken.add(skins[cover]))
     }
   }
 
   /** Tallest first; each band excludes the taller ones, so a tower keeps its shape inside a lower block. */
   function bands(): BuildingBand[] {
-    const byHeight = Map.groupBy(features.buildings, (b: Building) =>
-      Math.max(1, Math.round((b.height * o.mmPerMeter * o.buildingScale) / o.heightStep)),
-    )
+    const byHeight = new Map<number, Building[]>()
+    for (const b of features.buildings) {
+      const steps = Math.max(1, Math.round((b.height * o.mmPerMeter * o.buildingScale) / o.heightStep))
+      const group = byHeight.get(steps)
+      if (group) group.push(b)
+      else byHeight.set(steps, [b])
+    }
     const roofs = o.roofs ? pitched() : undefined
     let taller = none
     const result: BuildingBand[] = []
@@ -142,7 +147,7 @@ export function layoutAreas(wasm: ManifoldToplevel, arena: Arena, features: Feat
   }
 }
 
-function touches(ring: Ring, [w, h]: [number, number]): boolean {
+function touches(ring: Ring, [w, h]: [number, number], margin = 0): boolean {
   let [left, right, front, back] = [Infinity, -Infinity, Infinity, -Infinity]
   for (const [x, y] of ring) {
     left = Math.min(left, x)
@@ -150,7 +155,7 @@ function touches(ring: Ring, [w, h]: [number, number]): boolean {
     front = Math.min(front, y)
     back = Math.max(back, y)
   }
-  return right > 0 && left < w && back > 0 && front < h
+  return right > -margin && left < w + margin && back > -margin && front < h + margin
 }
 
 /** Turns lines into overlapping quads with octagons at the bends. The later union merges them. */
@@ -158,7 +163,7 @@ function ribbons(lines: Road[], widthOf: (r: Road) => number, size: [number, num
   const rings: Ring[] = []
   for (const road of lines) {
     const r = widthOf(road) / 2
-    if (!r || !touches(road.line, [size[0] + r, size[1] + r])) continue
+    if (!r || !touches(road.line, size, r)) continue
     road.line.forEach(([x, y], i) => {
       rings.push(Array.from({ length: 8 }, (_, k) => {
         const angle = ((k + 0.5) * Math.PI) / 4

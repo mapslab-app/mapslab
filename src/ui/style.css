@@ -16,7 +16,7 @@ header p { margin: 2px 0 0; color: var(--soft); }
 form { display: flex; gap: 8px; padding-top: 0; }
 form input { flex: 1; min-width: 0; }
 input[type='search'], input[type='text'], input[type='number'], select, button {
-  font: inherit; color: inherit; background: #fff; border: 1px solid #aab1b8; border-radius: 5px; padding: 6px 9px;
+  font: inherit; color: inherit; background: #fff; border: 1px solid #858c94; border-radius: 5px; padding: 6px 9px;
 }
 select { max-width: 100%; }
 button { cursor: pointer; }
@@ -24,11 +24,11 @@ button:disabled { cursor: default; opacity: 0.6; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 input[type='range'], input[type='checkbox'], input[type='radio'] { accent-color: var(--accent); }
 input[type='range'] { width: 100%; margin: 4px 0 0; }
-input[type='color'] { width: 40px; height: 28px; padding: 2px; border: 1px solid #aab1b8; border-radius: 5px; background: #fff; }
+input[type='color'] { width: 40px; height: 28px; padding: 2px; border: 1px solid #858c94; border-radius: 5px; background: #fff; }
 .slider span, .field, .choice, li { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .choice { justify-content: flex-start; gap: 18px; }
 input[type='text'] { width: 100%; }
-.size { display: flex; align-items: center; gap: 8px; }
+.size { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .size input[type='number'] { width: 70px; }
 .size label { margin-left: auto; }
 input:disabled { color: var(--soft); background: var(--paper); }
@@ -37,7 +37,7 @@ ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; }
 .name { flex: 1; }
 .slots { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
 .slots li { justify-content: flex-start; gap: 8px; }
-.slots i { width: 14px; height: 14px; border: 1px solid #aab1b8; border-radius: 3px; flex: none; }
+.slots i { width: 14px; height: 14px; border: 1px solid #858c94; border-radius: 3px; flex: none; }
 .note, .warn { margin: 0; color: var(--soft); }
 .warn { color: #9c2a0c; }
 .quiet { justify-self: start; }

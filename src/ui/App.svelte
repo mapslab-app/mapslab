@@ -134,6 +134,12 @@
       busy = ''
     }
   }
+
+  const DETAIL_CREDITS: Record<string, string> = {
+    swissBUILDINGS3D: 'https://www.swisstopo.admin.ch/en/landscape-model-swissbuildings3d-3-0-beta',
+    '3DBAG': 'https://docs.3dbag.nl/en/copyright/',
+    Overture: 'https://docs.overturemaps.org/attribution/',
+  }
 </script>
 
 <svelte:window onhashchange={() => {
@@ -229,7 +235,8 @@
         <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> ·
         <a href="https://openmaptiles.org">© OpenMapTiles</a> ·
         <a href="https://openfreemap.org">OpenFreeMap</a> ·
-        <a href="https://mapterhorn.com/attribution">© Mapterhorn</a>{#if model.result.attribution.some((a) => a.includes('ESA WorldCover'))} ·
+        <a href="https://mapterhorn.com/attribution">© Mapterhorn</a>{#if model.result.detail} ·
+          <a href={DETAIL_CREDITS[model.result.detail]}>© {model.result.detail === 'swissBUILDINGS3D' ? 'swisstopo' : model.result.detail}</a>{/if}{#if model.result.attribution.some((a) => a.includes('ESA WorldCover'))} ·
         <a href="./landcover/LICENSE.txt">© ESA WorldCover (CC BY 4.0)</a>{/if}
       </p>
     </div>

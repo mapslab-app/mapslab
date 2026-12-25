@@ -137,7 +137,7 @@
 
   const DETAIL_CREDITS: Record<string, { text: string; url: string }> = {
     swissBUILDINGS3D: { text: '©swisstopo', url: 'https://www.swisstopo.admin.ch/en/landscape-model-swissbuildings3d-3-0-beta' },
-    '3DBAG': { text: '© 3DBAG by tudelft3d and 3DGI', url: 'https://docs.3dbag.nl/en/copyright/' },
+    '3DBAG': { text: '© 3DBAG by tudelft3d and 3DGI (CC BY 4.0)', url: 'https://docs.3dbag.nl/en/copyright/' },
     Overture: { text: 'Overture Maps Foundation', url: 'https://docs.overturemaps.org/attribution/' },
   }
 </script>
@@ -191,7 +191,7 @@
     </p>
     <p>
       Privacy: models are built on your device. OpenFreeMap, Mapterhorn, OpenStreetMap's place search and, for
-      detailed buildings, swisstopo, 3DBAG or Overture Maps (Amazon) see your IP
+      detailed buildings, swisstopo, 3DBAG and/or Overture Maps (Amazon) see your IP
       address and the area you look at. In the Alps, wide maps also load land cover from this site, which shows its host
       the region. The page address and, with the label on, the 3MF contain the location.
       Recent place searches are kept in your browser.

@@ -4,7 +4,7 @@ Pick a square on the map and print it in color: mountains, glaciers, forest, hou
 
 ![Zermatt and the Matterhorn, 20 km wide](docs/zermatt.jpg)
 
-The model is built in your browser, without an account. Only the map requests leave your computer: tiles from OpenFreeMap and Mapterhorn, place names from Nominatim. With detailed buildings on, building shapes come from swisstopo, 3DBAG or Overture Maps (hosted by Amazon). These services see your IP address and the area you look at. In the Alps, wide maps also load land cover from the site that hosts the app, which shows it the region. The page address holds your settings and the place, and so does the 3MF unless you turn the label off. The code is in the public domain.
+The model is built in your browser, without an account. Only the map requests leave your computer: tiles from OpenFreeMap and Mapterhorn, place names from Nominatim. With detailed buildings on, building shapes come from swisstopo, 3DBAG and/or Overture Maps (hosted by Amazon). These services see your IP address and the area you look at. In the Alps, wide maps also load land cover from the site that hosts the app, which shows it the region. The page address holds your settings and the place, and so does the 3MF unless you turn the label off. The code is in the public domain.
 
 | Innsbruck, 2 km | Manhattan, 2 km | Mittenwald, 700 m |
 |---|---|---|
@@ -98,4 +98,4 @@ The Unlicense does not cover third-party data or the sample models, renders and 
 - Terrain: [© Mapterhorn and its sources](https://mapterhorn.com/attribution)
 - Land cover in the Alps: © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), [reduced and regrouped](public/landcover/LICENSE.txt)
 
-If you host a busy public copy, set `VITE_NOMINATIM_URL` at build time to your own geocoder or caching proxy: OpenStreetMap's public Nominatim server allows at most one request per second across an entire app.
+If you host a busy public copy, set `VITE_NOMINATIM_URL` at build time to your own geocoder or caching proxy: OpenStreetMap's public Nominatim server allows at most one request per second across an entire app. The building data comes from public servers too: swisstopo has [fair-use limits](https://www.geo.admin.ch/en/general-terms-of-use-fsdi/), and Overture says its [ready-made tiles](https://docs.overturemaps.org/examples/overture-tiles/) are not designed as a production basemap. If a source does not answer, the app builds plain blocks.

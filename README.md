@@ -85,10 +85,12 @@ Scripts in `scripts/` refresh the land cover and the pictures above.
 
 ## License
 
-The code is released under the [Unlicense](LICENSE): do what you want with it. Libraries and the Noto Sans font keep their own licenses, collected in `THIRD_PARTY_NOTICES.txt` in every build.
+The original source code is released under the [Unlicense](LICENSE): do what you want with it. Libraries and the Noto Sans font keep their own licenses, collected in `THIRD_PARTY_NOTICES.txt` in every build.
 
-Map data belongs to its makers. Keep these credits when you share a model:
+The Unlicense does not cover third-party data or the sample models, renders and screenshots checked into `public/landcover/`, `site/public/models/`, `site/src/img/` and `docs/`. Map data belongs to its makers. Keep these credits when you share a model:
 
 - © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL), through [OpenFreeMap](https://openfreemap.org) and © [OpenMapTiles](https://openmaptiles.org)
-- Terrain: [Mapterhorn and its sources](https://mapterhorn.com/attribution)
-- Land cover in the Alps: © ESA WorldCover project 2021, contains modified Copernicus Sentinel data, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), [reduced and regrouped](public/landcover/LICENSE.txt)
+- Terrain: [© Mapterhorn and its sources](https://mapterhorn.com/attribution)
+- Land cover in the Alps: © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), [reduced and regrouped](public/landcover/LICENSE.txt)
+
+If you host a busy public copy, set `VITE_NOMINATIM_URL` at build time to your own geocoder or caching proxy: OpenStreetMap's public Nominatim server allows at most one request per second across an entire app.

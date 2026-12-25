@@ -8,9 +8,12 @@
   import MapPicker from './MapPicker.svelte'
   import Preview from './Preview.svelte'
   import SizePanel from './SizePanel.svelte'
+  import { createNominatim } from './nominatim'
   import { fileInfo } from './saved'
   import { app, currentSettings, openLink, plan, saveToUrl } from './state.svelte'
   import { build, export3mf } from './worker'
+
+  const geocoder = createNominatim({ base: import.meta.env.VITE_NOMINATIM_URL })
 
   let picker: MapPicker
   let searchField: HTMLInputElement
@@ -62,16 +65,13 @@
     // Closes the keyboard on phones, which would cover the result.
     searchField.blur()
     try {
-      const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(query)}`
-      const response = await fetch(url, { signal: AbortSignal.timeout(10_000) })
-      if (!response.ok) throw new Error(`status ${response.status}`)
-      const [hit] = await response.json()
+      const hit = await geocoder.search(query)
       if (!hit) {
         message = `Nothing found for "${query}".`
         return
       }
       view = 'map'
-      const at = onMap([Number(hit.lon), Number(hit.lat)])
+      const at = onMap(hit.at)
       app.place = { name: hit.name || query, at }
       picker.show(at)
     } catch (error) {
@@ -86,13 +86,7 @@
     const at: [number, number] = [...app.center]
     const level = plan.nameLevel
     try {
-      const response = await fetch(
-        `https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=${level}&lat=${at[1].toFixed(4)}&lon=${at[0].toFixed(4)}`,
-        { signal: AbortSignal.timeout(5000) },
-      )
-      if (!response.ok) throw new Error(`status ${response.status}`)
-      const found = await response.json()
-      const name = found.name || found.display_name?.split(',')[0]
+      const name = await geocoder.reverse(at, level)
       if (name) app.place = { name, at, level }
     } catch {
       message = 'Could not look up the place name. Type one under Label if you want it on the model.'
@@ -180,8 +174,9 @@
     <p>
       Map data: <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>,
       <a href="https://openmaptiles.org">© OpenMapTiles</a>, <a href="https://openfreemap.org">OpenFreeMap</a>.
-      Terrain: <a href="https://mapterhorn.com/attribution">Mapterhorn and its sources</a>.
-      Land cover in the Alps: <a href="./landcover/LICENSE.txt">© ESA WorldCover project 2021, contains modified Copernicus Sentinel data</a>.
+      Terrain: <a href="https://mapterhorn.com/attribution">© Mapterhorn and its sources</a>.
+      Land cover in the Alps: <a href="./landcover/LICENSE.txt">© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium</a>
+      (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>).
       <a href="./THIRD_PARTY_NOTICES.txt">Software licenses</a>.
     </p>
     <p>
@@ -224,7 +219,13 @@
   {#if model}
     <div class={['pane', { hidden: view !== 'model' }]}>
       <Preview parts={model.result.parts} tools={model.result.tools} size={model.size} />
-      <p class="credits"><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a></p>
+      <p class="credits">
+        <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> ·
+        <a href="https://openmaptiles.org">© OpenMapTiles</a> ·
+        <a href="https://openfreemap.org">OpenFreeMap</a> ·
+        <a href="https://mapterhorn.com/attribution">© Mapterhorn</a>{#if model.result.attribution.some((a) => a.includes('ESA WorldCover'))} ·
+        <a href="./landcover/LICENSE.txt">© ESA WorldCover (CC BY 4.0)</a>{/if}
+      </p>
     </div>
   {/if}
   <nav aria-label="View">

@@ -7,7 +7,7 @@ import { describePlace } from '../../src/core/label'
 import { scaleOf, type Frame } from '../../src/core/project'
 import { mapterhorn } from '../../src/sources/mapterhorn'
 import { openFreeMap } from '../../src/sources/openfreemap'
-import { getBytes, type GetBytes } from '../../src/sources/source'
+import { bytesWith, type GetBytes } from '../../src/sources/source'
 import { fonts, manifold, sources } from '../../tests/helpers'
 import { toGlb } from './glb'
 import { PLACES, type Place, type PlaceName } from './places'
@@ -35,6 +35,8 @@ function settings({ center, ground, title, rotation = 0, single }: Place): Setti
   }
 }
 
+const download = bytesWith({ 'User-Agent': 'mapslab-site-assets (+https://github.com/mapslab-app/mapslab)' })
+
 export async function buildSlab(name: PlaceName, cache: string) {
   const tiles = join(cache, 'tiles')
   mkdirSync(tiles, { recursive: true })
@@ -44,7 +46,7 @@ export async function buildSlab(name: PlaceName, cache: string) {
       const bytes = readFileSync(file)
       return bytes.length ? new Uint8Array(bytes) : null
     }
-    const bytes = await getBytes(url, signal)
+    const bytes = await download(url, signal)
     writeFileSync(file, bytes ?? new Uint8Array(0))
     return bytes
   }

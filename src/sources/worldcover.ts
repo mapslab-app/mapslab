@@ -22,7 +22,7 @@ export function worldCover(base: string, get: GetBytes = getBytes): CoverSource 
     return JSON.parse(new TextDecoder().decode(bytes)) as Index
   })
   return {
-    attribution: ['© ESA WorldCover project 2021, contains modified Copernicus Sentinel data, reduced and regrouped (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/)'],
+    attribution: ['© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium, reduced and regrouped (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/)'],
     async load(frame, cols, rows, signal) {
       if ((CELL * frame.size[0]) / frame.groundWidth > MAX_CELL_MM) return null
       const { step, cols: across, rows: down, tiles: listed } = await loadIndex()

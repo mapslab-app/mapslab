@@ -52,11 +52,11 @@ const ATTEMPTS = 3
 const TIMEOUT = 30_000
 
 /** Returns null for a tile that does not exist. Tries again when the server is busy or the connection drops. */
-export const getBytes: GetBytes = async (url, signal) => {
+export const bytesWith = (headers?: HeadersInit): GetBytes => async (url, signal) => {
   for (let attempt = 1; ; attempt++) {
     const last = attempt === ATTEMPTS
     try {
-      const reply = await request(url, signal)
+      const reply = await request(url, signal, headers)
       if (reply.status === 404 || reply.status === 204) return null
       if (reply.bytes) return reply.bytes
       if (last || (reply.status !== 429 && reply.status < 500)) {
@@ -71,20 +71,22 @@ export const getBytes: GetBytes = async (url, signal) => {
   }
 }
 
+export const getBytes: GetBytes = bytesWith()
+
 /** An answer that another attempt would not change. */
 class Refused extends Error {}
 
 const host = (url: string) => (URL.canParse(url) ? new URL(url).host : url)
 
 /** One attempt. The time limit includes the download itself. */
-async function request(url: string, signal?: AbortSignal): Promise<{ status: number; bytes?: Uint8Array }> {
+async function request(url: string, signal?: AbortSignal, headers?: HeadersInit): Promise<{ status: number; bytes?: Uint8Array }> {
   signal?.throwIfAborted()
   const limit = new AbortController()
   const cancel = () => limit.abort(signal?.reason)
   const timer = setTimeout(() => limit.abort(new DOMException('Timed out', 'TimeoutError')), TIMEOUT)
   signal?.addEventListener('abort', cancel)
   try {
-    const response = await fetch(url, { signal: limit.signal })
+    const response = await fetch(url, { signal: limit.signal, ...(headers && { headers }) })
     if (!response.ok || response.status === 204) return { status: response.status }
     return { status: response.status, bytes: new Uint8Array(await response.arrayBuffer()) }
   } finally {

@@ -23,7 +23,7 @@ export function mapterhorn(
   get: GetBytes = getBytes,
 ): HeightSource {
   return {
-    attribution: ['Terrain: Mapterhorn, sources at mapterhorn.com/attribution'],
+    attribution: ['Terrain: © Mapterhorn, sources at https://mapterhorn.com/attribution'],
     async load(frame, cols, rows, signal) {
       const groundPerCell = frame.groundWidth / (cols - 1)
       const metersPerPixel = (z: number) =>

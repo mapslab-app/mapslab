@@ -183,6 +183,7 @@
       Privacy: models are built on your device. OpenFreeMap, Mapterhorn and OpenStreetMap's place search see your IP
       address and the area you look at. In the Alps, wide maps also load land cover from this site, which shows its host
       the region. The page address and, with the label on, the 3MF contain the location.
+      Recent place searches are kept in your browser.
     </p>
   </section>
 

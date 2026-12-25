@@ -27,7 +27,7 @@ mkdirSync('docs', { recursive: true })
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-unsafe-swiftshader'] })
 try {
   await Promise.all(Object.entries(SHOTS).filter(([name]) => !wanted.length || wanted.includes(name)).map(async ([name, shot]) => {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1.5 })
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1.5, colorScheme: shot.app === 'map' ? 'light' : 'dark' })
     await page.goto(`${url}#${encodeURIComponent(JSON.stringify(shot.link))}`)
     if (shot.app === 'map') await page.waitForTimeout(6000)
     else {

@@ -34,7 +34,7 @@ export const defaults: Saved = {
     forest: layer('#3f6b3a'), grass: layer('#8db56b'),
     road: layer('#4a4a4a'), building: layer('#f2f2f2'),
   },
-  label: { on: true, title: '', heights: false, unit: 'm', color: '#4a4a4a', raise: 0.6 }, place: null,
+  label: { on: true, title: '', heights: true, unit: 'm', color: '#4a4a4a', raise: 0.6 }, place: null,
   exaggeration: 1, buildingScale: 1, layerHeight: 0.2, fillBlanks: true, roofs: true,
 }
 

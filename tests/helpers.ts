@@ -71,9 +71,9 @@ export function settings(center: [number, number], groundWidth: number, mm = 180
   return {
     frame,
     colors: {
-      terrain: '#d9cdb4', water: '#3c82c8', grass: '#6fa35b', road: '#505050', building: '#f2f2f2', ice: '#f2f2f2', rock: '#8f8c88', forest: '#3f6b3a', roof: null, flat: null,
+      terrain: '#d9cdb4', water: '#3c82c8', grass: '#6fa35b', road: '#505050', building: '#f2f2f2', ice: '#f2f2f2', rock: '#8f8c88', forest: '#3f6b3a', roof: null, flat: null, town: null,
     },
-    inlays: { water: { depth: 0.8, raise: -0.4 }, road: { depth: 0.6, raise: 0.2 }, ice: skin, rock: skin, forest: skin, grass: skin },
+    inlays: { water: { depth: 0.8, raise: -0.4 }, road: { depth: 0.6, raise: 0.2 }, ice: skin, rock: skin, forest: skin, grass: skin, town: skin },
     label: { title: 'Test', detail: describePlace(center, scaleOf(frame)), heights: 'm', color: '#d9cdb4', raise: 0.6 },
     fillBlanks: true, detail: false, roofs: false, base: 2, exaggeration: 1, buildingScale: 1, smoothing: 1,
     ...over,

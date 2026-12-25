@@ -55,6 +55,7 @@ nav button.active { background: var(--ink); border-color: var(--ink); color: #ff
 .map .maplibregl-ctrl-attrib { font-size: 11px; }
 .small-print { font-size: 11.5px; color: var(--soft); gap: 8px; }
 .small-print p { margin: 0; }
+.link { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
 aside summary { cursor: pointer; }
 aside details[open] summary { margin-bottom: 8px; }
 aside details .note { margin-top: 8px; }

@@ -29,6 +29,8 @@ const sections = Object.entries(lock).filter(([path, p]) => path && !path.includ
   const body = texts.length ? texts.join('\n\n') : fallback(path, p.license)
   return `${path.replace(/^.*node_modules\//, '')} ${p.version} (${p.license})\n\n${body}`
 })
+// opentype.js carries a copy of this one without naming its license.
+sections.push(`tiny-inflate 1.0.3 (MIT), inside opentype.js\n\n${readFileSync('scripts/licenses/tiny-inflate.txt', 'utf8').trim()}`)
 mkdirSync('public', { recursive: true })
 writeFileSync('public/THIRD_PARTY_NOTICES.txt', sections.join(`\n\n${'-'.repeat(72)}\n\n`) + '\n')
 console.log(`${sections.length} packages listed`)

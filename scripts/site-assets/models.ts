@@ -7,6 +7,7 @@ import { describePlace } from '../../src/core/label'
 import { scaleOf, type Frame } from '../../src/core/project'
 import { ROLES } from '../../src/core/types'
 import { mapterhorn } from '../../src/sources/mapterhorn'
+import { TOWN_SCALE } from '../../src/core/range'
 import { openFreeMap } from '../../src/sources/openfreemap'
 import { bytesWith, type GetBytes } from '../../src/sources/source'
 import { defaults } from '../../src/ui/saved'
@@ -22,10 +23,10 @@ function settings({ center, ground, title, rotation = 0, single }: Place): Setti
   const flush = { depth: 0.6, raise: 0 }
   return {
     frame,
-    colors: Object.fromEntries(ROLES.map((role) => [role, defaults.layers[role].on ? colorOf(defaults.layers[role].color) : null])) as Settings['colors'],
+    colors: Object.fromEntries(ROLES.map((role) => [role, defaults.layers[role].on && (role !== 'town' || scaleOf(frame) >= TOWN_SCALE) ? colorOf(defaults.layers[role].color) : null])) as Settings['colors'],
     inlays: {
       water: single ? { depth: 1, raise: -0.8 } : { depth: 0.8, raise: -0.4 },
-      ice: flush, rock: flush, forest: flush, grass: flush,
+      ice: flush, rock: flush, forest: flush, grass: flush, town: flush,
       road: { depth: 0.6, raise: single ? 0.4 : 0.2 },
     },
     label: { title, detail: describePlace(center, scaleOf(frame)), heights: defaults.label.heights ? defaults.label.unit : null, color: colorOf(defaults.label.color), raise: 0.6 },

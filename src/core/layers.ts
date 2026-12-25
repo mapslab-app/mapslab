@@ -83,6 +83,7 @@ export function layoutAreas(wasm: ManifoldToplevel, arena: Arena, features: Feat
     forest: () => features.forest,
     rock: () => features.rock,
     grass: () => features.grass,
+    town: () => features.town,
   }
   const skins = {} as Record<Skin, CrossSection>
   let taken = built

@@ -3,25 +3,18 @@ import { roofRange } from '../core/roofs'
 import { describePlace } from '../core/label'
 import { hasBuildings, scaleOf, toMercator, EARTH, type Frame } from '../core/project'
 import { ROLES, type Role } from '../core/types'
-import { DETAIL_RANGE } from '../core/range'
-import { readSaved, type Saved } from './saved'
+import { WIDE } from '../sources/places'
+import { DETAIL_RANGE, TOWN_SCALE } from '../core/range'
+import { readLink, writeLink } from './saved'
 
-function restore(): Saved {
-  let saved: unknown
-  try {
-    saved = JSON.parse(decodeURIComponent(location.hash.slice(1)))
-  } catch {
-    // No link, or a broken one.
-  }
-  return readSaved(saved)
-}
+const restore = () => readLink(location.hash.slice(1))
 
 export const app = $state(restore())
 
 /** Takes over a link that was pasted into the open page. */
 export const openLink = () => Object.assign(app, restore())
 
-export const saveToUrl = () => history.replaceState(null, '', `#${encodeURIComponent(JSON.stringify(app))}`)
+export const saveToUrl = () => history.replaceState(null, '', `#${writeLink(app, placeName)}`)
 
 const single = $derived(app.colors === 'single')
 const colorOf = (color: string) => (single ? app.layers.terrain.color : color)
@@ -32,8 +25,11 @@ const frame = $derived<Frame>({ center: app.center, rotation: app.rotation, size
 /** The widest area where pitched roofs still show, or 0 without buildings. */
 const roofLimit = $derived(app.layers.building.on ? roofRange(size[0], app.buildingScale) : 0)
 
-/** Wide areas are named after their region. */
-const nameLevel = $derived(app.ground <= 40_000 ? 10 : 5)
+/** Closer up, the houses show where a town is. */
+const showsTowns = $derived(!single && scaleOf(frame) >= TOWN_SCALE)
+
+/** Wide areas take the name of their largest town. */
+const nameLevel = $derived(app.ground <= WIDE ? 10 : 5)
 
 /** The known place name, unless the frame has moved on to somewhere else. */
 const placeName = $derived.by(() => {
@@ -49,6 +45,7 @@ export const plan = {
   get labelHidden() { return app.label.on && app.label.raise === 0 && colorOf(app.label.color) === app.layers.terrain.color },
   get nameLevel() { return nameLevel },
   get hasBuildings() { return hasBuildings(frame) },
+  get showsTowns() { return showsTowns },
   get roofLimit() { return roofLimit },
   get placeName() { return placeName },
   get size() { return size },
@@ -61,14 +58,14 @@ export function currentSettings(): Settings {
     frame,
     colors: Object.fromEntries(ROLES.map((role) => {
       const { on, color } = app.layers[role]
-      const shown = role === 'terrain' || (on && (!single || (role !== 'roof' && role !== 'flat')))
+      const shown = role === 'terrain' || (on && (!single || (role !== 'roof' && role !== 'flat')) && (role !== 'town' || showsTowns))
       return [role, shown ? colorOf(color) : null]
     })) as Record<Role, string | null>,
     // Water lies below the ground, streets and railways above it. In one color the relief has to do all the work.
     inlays: {
       water: { depth: single ? 1 : 0.8, raise: single ? -0.8 : -0.4 },
       ice: { depth: 0.6, raise: 0 }, rock: { depth: 0.6, raise: 0 },
-      forest: { depth: 0.6, raise: 0 }, grass: { depth: 0.6, raise: 0 },
+      forest: { depth: 0.6, raise: 0 }, grass: { depth: 0.6, raise: 0 }, town: { depth: 0.6, raise: 0 },
       road: { depth: 0.6, raise: single ? 0.4 : 0.2 },
     },
     label: app.label.on ? {

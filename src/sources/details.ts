@@ -63,6 +63,8 @@ export function details(draco: () => Promise<DecoderModule>, get: GetBytes = get
     async load(frame, signal) {
       if (frame.groundWidth * Math.max(1, frame.size[1] / frame.size[0]) > DETAIL_RANGE) return null
       const ring = corners(frame)
+      let loaded: OvertureTile[] | undefined
+      const nearby = async () => (loaded ??= await overtureTiles(frame, await archive(), signal))
       for (const { box: [west, south, east, north], url, ...survey } of SURVEYS) {
         if (!ring.every(([lon, lat]) => lon > west && lon < east && lat > south && lat < north)) continue
         const meshes = (await loadTiles3d(url, frame, get, draco, signal)).flatMap((mesh) => toModel(mesh, frame))
@@ -70,13 +72,18 @@ export function details(draco: () => Promise<DecoderModule>, get: GetBytes = get
         const covered = new Set(meshes.map(({ points: [x, y] }) => quarter(x, y, frame)))
         if (covered.size < 4) {
           // An empty quarter is water or fields, or the survey ends at a border. Then one source for all of it looks better than two.
-          const all = (await overtureTiles(frame, await archive(), signal)).flatMap(({ layers, place }) => polygons(layers.building).map((f) => place(f)[0][0]))
+          const tiles = await nearby().catch((error) => {
+            if (signal?.aborted) throw error
+            // Nothing to compare with, so the survey has the last word.
+            return []
+          })
+          const all = tiles.flatMap(({ layers, place }) => polygons(layers.building).map((f) => place(f)[0][0]))
             .filter(([x, y]) => x > 0 && x < frame.size[0] && y > 0 && y < frame.size[1])
           if (all.filter(([x, y]) => !covered.has(quarter(x, y, frame))).length > all.length * MISSED) break
         }
         return { ...survey, meshes, parts: [] }
       }
-      return overture(frame, await archive(), signal)
+      return overture(await nearby())
     },
   }
 }
@@ -120,9 +127,9 @@ async function overtureTiles(frame: Frame, archive: PMTiles, signal?: AbortSigna
 const polygons = (layer?: VectorTileLayer) =>
   Array.from({ length: layer?.length ?? 0 }, (_, i) => layer!.feature(i)).filter((f) => f.type === 3 && !f.properties.is_underground)
 
-async function overture(frame: Frame, archive: PMTiles, signal?: AbortSignal): Promise<Details | null> {
+function overture(tiles: OvertureTile[]): Details | null {
   const parts: BuildingPart[] = []
-  for (const { layers, place } of await overtureTiles(frame, archive, signal)) {
+  for (const { layers, place } of tiles) {
     for (const name of ['building', 'building_part']) {
       for (const feature of polygons(layers[name])) {
         const p = feature.properties

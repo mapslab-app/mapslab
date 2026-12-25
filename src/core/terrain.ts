@@ -77,11 +77,13 @@ const SIDES = (() => {
   return sides
 })()
 
-/**
- * Halves right triangles until they follow the surface to within `flatness` mm, after Evans, Kirkpatrick and Townsend,
- * "Right-Triangulated Irregular Networks". Tiles share the errors along their borders, so they meet without gaps.
- */
-function triangulate({ cols, rows, z }: Surface, flatness: number): number[] {
+const known = new WeakMap<Surface, Float32Array>()
+
+/** How far each point lies from the triangles that would leave it out. Takes much longer than the triangles do. */
+function errorsOf(ground: Surface): Float32Array {
+  const before = known.get(ground)
+  if (before) return before
+  const { cols, rows, z } = ground
   const errors = new Float32Array(cols * rows)
   for (let i = SIDES.length / 4 - 1; i >= 0; i--) {
     const [ax, ay, bx, by] = SIDES.subarray(i * 4, i * 4 + 4)
@@ -99,6 +101,17 @@ function triangulate({ cols, rows, z }: Surface, flatness: number): number[] {
       }
     }
   }
+  known.set(ground, errors)
+  return errors
+}
+
+/**
+ * Halves right triangles until they follow the surface to within `flatness` mm, after Evans, Kirkpatrick and Townsend,
+ * "Right-Triangulated Irregular Networks". Tiles share the errors along their borders, so they meet without gaps.
+ */
+function triangulate(ground: Surface, flatness: number): number[] {
+  const { cols, rows } = ground
+  const errors = errorsOf(ground)
   const top: number[] = []
   const split = (ax: number, ay: number, bx: number, by: number, cx: number, cy: number) => {
     const [mx, my] = [(ax + bx) >> 1, (ay + by) >> 1]

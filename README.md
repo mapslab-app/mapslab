@@ -4,7 +4,7 @@ Pick a square on the map and print it in color: mountains, glaciers, forest, hou
 
 ![Zermatt and the Matterhorn, 20 km wide](docs/zermatt.jpg)
 
-The model is built in your browser, without an account. Only the map requests leave your computer: tiles from OpenFreeMap and Mapterhorn, place names from Nominatim. With detailed buildings on, building shapes come from swisstopo, 3DBAG and/or Overture Maps (hosted by Amazon). These services see your IP address and the area you look at. In the Alps, wide maps also load land cover from the site that hosts the app, which shows it the region. The page address holds your settings and the place, and so does the 3MF unless you turn the label off. The code is in the public domain.
+The model is built in your browser, without an account. Only the map requests leave your computer: tiles from OpenFreeMap and Mapterhorn, place searches to Nominatim or, if it does not answer, Photon. With detailed buildings on, building shapes come from swisstopo, 3DBAG and/or Overture Maps (hosted by Amazon). These services see your IP address and the area you look at. In the Alps, wide maps also load land cover from the site that hosts the app, which shows it the region. Place searches are kept in your browser; the app forgets those older than a week, or all of them at the press of a button. The page address holds your settings and the place, and so does the 3MF unless you turn the label off. The code is in the public domain.
 
 | Innsbruck, 2 km | Manhattan, 2 km | Mittenwald, 700 m |
 |---|---|---|
@@ -23,7 +23,7 @@ npm run dev
 
 1. **Find a place** and drag the frame over it. It covers 300 m to 100 km.
 2. **Set the size** in millimeters, square or rectangular. Check that it fits your bed, see [Print bed sizes](#print-bed-sizes).
-3. **Pick a color per layer.** Layers with the same color become one part, so four filaments are enough if you double up. Water lies 0.4 mm below the ground, streets and railways 0.2 mm above it. In a single color both are doubled. Sloping roofs can be tile red, or any other color: tick Tiled roofs. Flat roofs have their own switch and color, and otherwise look like the building.
+3. **Pick a color per layer.** Layers with the same color become one part, so four filaments are enough if you double up. Water lies 0.4 mm below the ground, streets and railways 0.2 mm above it. In a single color both are doubled. Sloping roofs can be tile red, or any other color: tick Tiled roofs. Flat roofs have their own switch and color, and otherwise look like the building. From about 1:40,000 on, houses are too small to show where a town is, so Towns colors built-up land and Terrain keeps the bare ground and the sides.
 4. **Build and download.** You get one 3MF with the colors in it, for filament, resin and full color inkjet printers alike. See [Printers and slicers](#printers-and-slicers).
 
 The front wall carries the name, coordinates and scale, and if you like the lowest and highest point above sea level, in meters or feet. Raise the letters, engrave them, or turn them off.
@@ -101,4 +101,4 @@ The Unlicense does not cover third-party data or the sample models, renders and 
 - Terrain: [© Mapterhorn and its sources](https://mapterhorn.com/attribution)
 - Land cover in the Alps: © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), [reduced and regrouped](public/landcover/LICENSE.txt)
 
-If you host a busy public copy, set `VITE_NOMINATIM_URL` at build time to your own geocoder or caching proxy: OpenStreetMap's public Nominatim server allows at most one request per second across an entire app. The building data comes from public servers too: swisstopo has [fair-use limits](https://www.geo.admin.ch/en/general-terms-of-use-fsdi/), and Overture says its [ready-made tiles](https://docs.overturemaps.org/examples/overture-tiles/) are not designed as a production basemap. If a source does not answer, the app builds plain blocks.
+If you host a busy public copy, set `VITE_NOMINATIM_URL` at build time to your own geocoder or caching proxy: OpenStreetMap's public Nominatim server allows at most one request per second across an entire app. Typed searches are all that goes there, and Photon stands in only without a geocoder of your own. The building data comes from public servers too: swisstopo has [fair-use limits](https://www.geo.admin.ch/en/general-terms-of-use-fsdi/), and Overture says its [ready-made tiles](https://docs.overturemaps.org/examples/overture-tiles/) are not designed as a production basemap. If a source does not answer, the app builds plain blocks.

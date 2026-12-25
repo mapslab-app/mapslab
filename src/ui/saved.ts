@@ -24,13 +24,14 @@ export type Saved = {
 }
 
 const layer = (color: string): Layer => ({ on: true, color })
+/** Links leave out whatever has its default, so a change here also changes the models behind links already shared. */
 export const defaults: Saved = {
   center: [11.3933, 47.2682], ground: 2000, rotation: 0, size: [208, 208], square: true,
   colors: 'multi',
   layers: {
     terrain: layer('#d9cdb4'), water: layer('#3c82c8'), ice: layer('#f2f2f2'), rock: layer('#8f8c88'),
     forest: layer('#3f6b3a'), grass: layer('#8db56b'),
-    road: layer('#4a4a4a'), building: layer('#f2f2f2'), roof: { on: false, color: '#b5553c' }, flat: { on: false, color: '#b4b1ab' },
+    town: layer('#c4886a'), road: layer('#4a4a4a'), building: layer('#f2f2f2'), roof: { on: false, color: '#b5553c' }, flat: { on: false, color: '#b4b1ab' },
   },
   label: { on: true, title: '', heights: true, unit: 'm', color: '#4a4a4a', raise: 0.6 }, place: null,
   exaggeration: 1, buildingScale: 1, fillBlanks: true, detail: true, roofs: true,
@@ -87,6 +88,71 @@ export function readSaved(input: unknown): Saved {
     detail: flag(s.detail, d.detail),
     roofs: flag(s.roofs, d.roofs),
   }
+}
+
+/** Short settings in links and where they belong. The layers go by their role. */
+const SHORT = {
+  r: 'rotation', x: 'exaggeration', b: 'buildingScale',
+  blanks: 'fillBlanks', detail: 'detail', pitched: 'roofs',
+} as const
+const LABEL = { label: 'on', t: 'title', heights: 'heights', u: 'unit', lc: 'color', lr: 'raise' } as const
+
+const brief = (value: unknown) => (typeof value === 'boolean' ? String(Number(value)) : String(value).replace(/^#/, ''))
+
+/** The part of a link after the #: position and ground width, then all that differs from the defaults. */
+export function writeLink(s: Saved, placeName = ''): string {
+  const fixed = (v: number) => String(Number(v.toFixed(5)))
+  const rest = new URLSearchParams()
+  if (!s.square) rest.set('s', s.size.join('x'))
+  else if (s.size[0] !== defaults.size[0]) rest.set('s', String(s.size[0]))
+  if (s.colors !== defaults.colors) rest.set('c', s.colors)
+  // Names that were looked up can be looked up again.
+  if (placeName && s.place && !s.place.level) rest.set('n', placeName)
+  for (const [key, field] of Object.entries(SHORT) as [string, (typeof SHORT)[keyof typeof SHORT]][]) {
+    if (s[field] !== defaults[field]) rest.set(key, brief(s[field]))
+  }
+  for (const [key, field] of Object.entries(LABEL) as [string, (typeof LABEL)[keyof typeof LABEL]][]) {
+    if (s.label[field] !== defaults.label[field]) rest.set(key, brief(s.label[field]))
+  }
+  // A layer is 1 or 0 for on or off, then its color.
+  for (const role of ROLES) {
+    const [now, base] = [s.layers[role], defaults.layers[role]]
+    const color = now.color === base.color ? '' : now.color.slice(1)
+    if (color || now.on !== base.on) rest.set(role, `${Number(now.on)}${color}`)
+  }
+  const more = rest.toString()
+  return `${fixed(s.center[1])},${fixed(s.center[0])},${s.ground}${more && `&${more}`}`
+}
+
+/** Reads short links and the long ones from before. */
+export function readLink(hash: string): Saved {
+  try {
+    const text = decodeURIComponent(hash)
+    if (text.startsWith('{')) return readSaved(JSON.parse(text))
+  } catch {
+    // A short link may hold a lone percent sign, and a broken one gives the defaults.
+  }
+  const [spot, ...more] = hash.split('&')
+  const [lat, lon, ground] = spot.replace(/%2C/gi, ',').split(',').map((v) => (v ? Number(v) : NaN))
+  const rest = new URLSearchParams(more.join('&'))
+  const value = (key: string, like: unknown) => {
+    const v = rest.get(key)
+    if (v === null) return
+    return typeof like === 'boolean' ? v === '1' : typeof like === 'number' ? Number(v || NaN) : v
+  }
+  const size = rest.get('s')?.split('x').map(Number)
+  const center = [lon, lat]
+  const name = rest.get('n')
+  return readSaved({
+    center, ground, size: size && [size[0], size[1] ?? size[0]], square: size?.length !== 2, colors: rest.get('c'),
+    ...Object.fromEntries(Object.entries(SHORT).map(([key, field]) => [field, value(key, defaults[field])])),
+    label: Object.fromEntries(Object.entries(LABEL).map(([key, field]) => [field, field === 'color' ? `#${rest.get(key)}` : value(key, defaults.label[field])])),
+    layers: Object.fromEntries(ROLES.map((role) => {
+      const v = rest.get(role)
+      return [role, v ? { on: v[0] === '1', color: `#${v.slice(1)}` } : {}]
+    })),
+    ...(name && { place: { name, at: center } }),
+  })
 }
 
 /** What the exported file says about the place. Without a label it says nothing. */

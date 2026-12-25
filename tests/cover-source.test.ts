@@ -29,7 +29,7 @@ it('fills all of a map or none of it', async () => {
 it('still builds when the land cover cannot be loaded', async () => {
   const flat = {
     fonts: async () => [],
-    features: { attribution: [], load: async () => ({ water: [], ice: [], rock: [], forest: [], grass: [], streams: [], roads: [], buildings: [] }) },
+    features: { attribution: [], load: async () => ({ water: [], ice: [], rock: [], forest: [], grass: [], town: [], streams: [], roads: [], buildings: [] }) },
     heights: { attribution: [], load: async (_: Frame, cols: number, rows: number) => ({ cols, rows, meters: new Float32Array(cols * rows) }) },
   }
   const page: GetBytes = async () => new TextEncoder().encode('<!doctype html>')

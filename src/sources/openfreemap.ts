@@ -12,25 +12,36 @@ const LANDCOVER: Record<string, 'ice' | 'rock' | 'forest' | 'grass'> = {
 /** The limit in OpenFreeMap's terms for downloading an area. */
 const PARALLEL = 4
 
-/** Vector tiles in the OpenMapTiles schema. */
-export function openFreeMap(tileJson = 'https://tiles.openfreemap.org/planet', get: GetBytes = getBytes): FeatureSource {
-  return {
-    attribution: ['© OpenStreetMap contributors (ODbL)', '© OpenMapTiles', 'OpenFreeMap'],
-    async load(frame, signal) {
-      const index = await get(tileJson, signal)
-      if (!index) throw new Error('The map data index is missing')
-      const template = JSON.parse(new TextDecoder().decode(index)).tiles?.[0]
-      if (typeof template !== 'string') throw new Error('The map data index names no tiles')
+const TILE_JSON = 'https://tiles.openfreemap.org/planet'
 
+/** The address of the current map tiles, with places for zoom, column and row. */
+export async function mapTiles(get: GetBytes, signal?: AbortSignal, tileJson = TILE_JSON): Promise<string> {
+  const index = await get(tileJson, signal)
+  if (!index) throw new Error('The map data index is missing')
+  const template = JSON.parse(new TextDecoder().decode(index)).tiles?.[0]
+  if (typeof template !== 'string' || !template.startsWith('https://')) throw new Error('The map data index names no tiles')
+  return template
+}
+export const tileUrl = (template: string, id: TileId) =>
+  template.replace('{z}', String(id.z)).replace('{x}', String(columnOf(id))).replace('{y}', String(id.y))
+
+/** Built-up land. Schools and hospitals lie in the middle of towns. */
+const TOWN_LANDUSE = new Set(['residential', 'suburb', 'quarter', 'neighbourhood', 'commercial', 'industrial', 'retail', 'school', 'university', 'college', 'hospital', 'railway'])
+
+/** Vector tiles in the OpenMapTiles schema. */
+export function openFreeMap(tileJson = TILE_JSON, get: GetBytes = getBytes): FeatureSource {
+  return {
+    attribution: ['© OpenStreetMap contributors (ODbL, https://www.openstreetmap.org/copyright)', '© OpenMapTiles (https://openmaptiles.org)', 'OpenFreeMap'],
+    async load(frame, signal) {
+      const template = await mapTiles(get, signal, tileJson)
       const z = featureZoom(frame)
       const features: Features = {
-        water: [], ice: [], rock: [], forest: [], grass: [], streams: [], roads: [], buildings: [],
+        water: [], ice: [], rock: [], forest: [], grass: [], town: [], streams: [], roads: [], buildings: [],
       }
       const wanted = tilesCovering(frame, z)
       const found = new Map<TileId, Uint8Array>()
       await inParallel(wanted, PARALLEL, async (id) => {
-        const url = template.replace('{z}', String(id.z)).replace('{x}', String(columnOf(id))).replace('{y}', String(id.y))
-        const bytes = await get(url, signal)
+        const bytes = await get(tileUrl(template, id), signal)
         if (bytes?.length) found.set(id, bytes)
       })
       // In a fixed order, so the same place always gives the same model.
@@ -64,7 +75,10 @@ function readTile(bytes: Uint8Array, { z, x, y }: TileId, frame: Frame, out: Fea
     const cover = LANDCOVER[String(p.class)]
     if (cover) out[cover].push(...rings)
   }
-  for (const { p, rings } of each('landuse', 3)) if (GRASS_LANDUSE.has(String(p.class))) out.grass.push(...rings)
+  for (const { p, rings } of each('landuse', 3)) {
+    if (GRASS_LANDUSE.has(String(p.class))) out.grass.push(...rings)
+    else if (TOWN_LANDUSE.has(String(p.class))) out.town.push(...rings)
+  }
   for (const { p, rings } of each('transportation', 2)) {
     if (p.brunnel !== 'tunnel') for (const line of rings) out.roads.push({ line, kind: String(p.class), bridge: p.brunnel === 'bridge' })
   }

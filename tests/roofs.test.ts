@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import { FEATURE } from '../src/core/fine'
 import { Arena, layoutAreas } from '../src/core/layers'
 import { guessRoofs, roofRange, type Roof } from '../src/core/roofs'
-import { buildSolids } from '../src/core/solids'
+import { buildSolids, solidOf } from '../src/core/solids'
 import { ROLES, type Role } from '../src/core/types'
 import type { Building, Ring } from '../src/sources/source'
 import { manifold } from './helpers'
@@ -26,25 +26,26 @@ const direction = ({ along: [x, y] }: Roof) => ((Math.atan2(y, x) * 180) / Math.
 async function solid(buildings: Building[], roofs: boolean) {
   const wasm = await manifold()
   const arena = new Arena()
-  const none = { water: [], ice: [], rock: [], forest: [], grass: [], streams: [], roads: [] }
+  const none = { water: [], ice: [], rock: [], forest: [], grass: [], town: [], streams: [], roads: [] }
   const all = <T>(value: T) => Object.fromEntries(ROLES.map((role) => [role, value])) as Record<Role, T>
   const areas = layoutAreas(wasm, arena, { ...none, buildings }, {
     size: [200, 200], rim: 1.26, mmPerMeter: k, enabled: all(true),
     buildingScale: 1, roofs, cover: null, detailed: null, bridges: false,
   })
   const ground = { cols: 21, rows: 21, size: [200, 200] as [number, number], z: new Float32Array(441).fill(2) }
-  const { building } = buildSolids(wasm, arena, ground, areas, null, { buildings: [], bridges: [] }, {
+  const { building: mesh } = buildSolids(wasm, arena, ground, areas, null, { buildings: [], bridges: [] }, {
     inlays: all({ depth: 0.6, raise: 0 }), embed: 0.6,
   })
-  const { min, max } = building!.boundingBox()
+  const building = arena.keep(solidOf(wasm, mesh!))
+  const { min, max } = building.boundingBox()
   /** Share of each layer above the walls that is as wide as the finest feature. */
   const printable = []
   for (let z = 4.5; z < max[2]; z += 0.2) {
-    const slice = arena.keep(building!.slice(z))
+    const slice = arena.keep(building.slice(z))
     const wide = arena.keep(arena.keep(slice.offset(-0.09, 'Miter', 2)).offset(0.09, 'Miter', 2))
     printable.push(wide.area() / slice.area())
   }
-  const result = { status: building!.status(), volume: building!.volume(), min, max, printable }
+  const result = { status: building.status(), volume: building.volume(), min, max, printable }
   arena.free()
   return result
 }

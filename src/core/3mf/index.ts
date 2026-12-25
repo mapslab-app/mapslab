@@ -19,7 +19,9 @@ export function bodies(wasm: ManifoldToplevel, parts: Part[]): Body[] {
     if (own.length === 1) return { name, color, mesh: own[0].mesh }
     const arena = new Arena()
     try {
-      return { name, color, mesh: toMesh(arena.keep(wasm.Manifold.union(own.map((p) => arena.keep(solidOf(wasm, p.mesh)))))) }
+      const whole = arena.keep(wasm.Manifold.union(own.map((p) => arena.keep(solidOf(wasm, p.mesh)))))
+      if (whole.status() !== 'NoError') throw new Error(`Could not join ${name} (${whole.status()})`)
+      return { name, color, mesh: toMesh(whole) }
     } finally {
       arena.free()
     }

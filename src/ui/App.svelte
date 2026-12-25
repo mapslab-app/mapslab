@@ -6,18 +6,22 @@
   import MapPicker from './MapPicker.svelte'
   import Preview from './Preview.svelte'
   import SizePanel from './SizePanel.svelte'
+  import { placeAt } from '../sources/places'
   import { createNominatim } from './nominatim'
   import { fileInfo } from './saved'
   import { app, currentSettings, openLink, plan, saveToUrl } from './state.svelte'
-  import { build, export3mf } from './worker'
+  import { build, export3mf, hasModel } from './worker'
 
-  const geocoder = createNominatim({ base: import.meta.env.VITE_NOMINATIM_URL })
+  const geocoder = createNominatim(
+    import.meta.env.VITE_NOMINATIM_URL ? { base: import.meta.env.VITE_NOMINATIM_URL } : { backup: 'https://photon.komoot.io' },
+  )
 
   let picker: MapPicker
   let searchField: HTMLInputElement
   let query = $state('')
   let searching = $state(false)
   let message = $state('')
+  let forgotten = $state(false)
   let view = $state<'map' | 'model'>('map')
   let busy = $state<'' | 'build' | 'export'>('')
   let model = $state.raw<{ result: Result; settings: string; size: [number, number] }>()
@@ -57,6 +61,7 @@
     if (!query.trim() || searching) return
     message = ''
     searching = true
+    forgotten = false
     // Closes the keyboard on phones, which would cover the result.
     searchField.blur()
     try {
@@ -81,7 +86,7 @@
     const at: [number, number] = [...app.center]
     const level = plan.nameLevel
     try {
-      const name = await geocoder.reverse(at, level)
+      const name = await placeAt(at, app.ground, navigator.language.split('-')[0])
       if (name) app.place = { name, at, level }
     } catch {
       message = 'Could not look up the place name. Type one under Label if you want it on the model.'
@@ -121,9 +126,11 @@
       link.click()
       setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
     } catch (error) {
-      // The builder may have lost the model, so offer to build it again.
-      model = undefined
-      view = 'map'
+      // If the builder lost the model, offer to build it again.
+      if (!hasModel()) {
+        model = undefined
+        view = 'map'
+      }
       message = `Export failed: ${(error as Error).message}`
     } finally {
       busy = ''
@@ -131,9 +138,9 @@
   }
 
   const DETAIL_CREDITS: Record<string, { text: string; url: string }> = {
-    swissBUILDINGS3D: { text: '©swisstopo', url: 'https://www.swisstopo.admin.ch/en/landscape-model-swissbuildings3d-3-0-beta' },
-    '3DBAG': { text: '© 3DBAG by tudelft3d and 3DGI (CC BY 4.0)', url: 'https://docs.3dbag.nl/en/copyright/' },
-    Overture: { text: 'Overture Maps Foundation', url: 'https://docs.overturemaps.org/attribution/' },
+    swissBUILDINGS3D: { text: '©swisstopo, simplified', url: 'https://www.swisstopo.admin.ch/en/landscape-model-swissbuildings3d-3-0-beta' },
+    '3DBAG': { text: '© 3DBAG by tudelft3d and 3DGI (CC BY 4.0), simplified', url: 'https://docs.3dbag.nl/en/copyright/' },
+    Overture: { text: 'Overture Maps Foundation (ODbL), simplified', url: 'https://docs.overturemaps.org/attribution/' },
   }
 </script>
 
@@ -180,16 +187,17 @@
       Building shapes, simplified: <a href="https://www.swisstopo.admin.ch/en/landscape-model-swissbuildings3d-3-0-beta">©swisstopo</a>,
       <a href="https://docs.3dbag.nl/en/copyright/">© 3DBAG by tudelft3d and 3DGI</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>),
       <a href="https://docs.overturemaps.org/attribution/">© OpenStreetMap contributors, Overture Maps Foundation and its sources</a> (ODbL).
-      Land cover in the Alps: <a href="./landcover/LICENSE.txt">© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium</a>
+      Land cover in the Alps: <a href="./landcover/LICENSE.txt">© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium, reduced and regrouped</a>
       (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>).
       <a href="./THIRD_PARTY_NOTICES.txt">Software licenses</a>.
     </p>
     <p>
-      Privacy: models are built on your device. OpenFreeMap, Mapterhorn, OpenStreetMap's place search and, for
-      detailed buildings, swisstopo, 3DBAG and/or Overture Maps (Amazon) see your IP
-      address and the area you look at. In the Alps, wide maps also load land cover from this site, which shows its host
+      Privacy: models are built on your device. OpenFreeMap, Mapterhorn and, for detailed buildings,
+      swisstopo, 3DBAG and/or Overture Maps (Amazon) see your IP address and the area you look at. Places you search
+      for go to OpenStreetMap's Nominatim or, if it does not answer, to Photon by komoot. In the Alps, wide maps also load land cover from this site, which shows its host
       the region. The page address and, with the label on, the 3MF contain the location.
-      Recent place searches are kept in your browser.
+      Place searches are kept in your browser. The app forgets those older than a week.
+      <button class="link" onclick={() => { geocoder.clear(); forgotten = true }}>{forgotten ? 'Forgotten' : 'Forget them now'}</button>
     </p>
   </section>
 
@@ -227,7 +235,8 @@
         <a href="https://openfreemap.org">OpenFreeMap</a> ·
         <a href="https://mapterhorn.com/attribution">© Mapterhorn</a>{#if model.result.detail} ·
           <a href={DETAIL_CREDITS[model.result.detail].url}>{DETAIL_CREDITS[model.result.detail].text}</a>{/if}{#if model.result.attribution.some((a) => a.includes('ESA WorldCover'))} ·
-        <a href="./landcover/LICENSE.txt">© ESA WorldCover (CC BY 4.0)</a>{/if}
+        <a href="./landcover/LICENSE.txt">© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium, reduced and regrouped</a>
+        (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>){/if}
       </p>
     </div>
   {/if}

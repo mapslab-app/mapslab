@@ -7,7 +7,7 @@ export type Building = { rings: Ring[]; height: number }
 
 /** All coordinates are model mm. Outer rings run counterclockwise, holes clockwise. */
 export type Features = {
-  water: Ring[]; ice: Ring[]; rock: Ring[]; forest: Ring[]; grass: Ring[]
+  water: Ring[]; ice: Ring[]; rock: Ring[]; forest: Ring[]; grass: Ring[]; /** Built-up land. */ town: Ring[]
   streams: Road[]; roads: Road[]; buildings: Building[]
 }
 

@@ -119,4 +119,20 @@ it('keeps the survey next to water, and leaves it at a border', async () => {
   ])).toEqual(['3DBAG', 'swissBUILDINGS3D', 'Overture', 'Overture'])
 }, 60_000)
 
+it('keeps the survey when Overture does not answer', async () => {
+  const get: typeof cached = async (url, signal) => {
+    if (url.includes('overturemaps')) throw new Error('offline')
+    return cached(url, signal)
+  }
+  const found = await details(once(() => draco3d.createDecoderModule({})), get).load(settings([8.3105, 47.0505], 600, 180).frame)
+  expect(found?.name).toBe('swissBUILDINGS3D')
+}, 30_000)
+
+it('does not follow a survey to another site', async () => {
+  const get: typeof cached = async () => new TextEncoder().encode(JSON.stringify({
+    root: { boundingVolume: { region: [-4, -2, 4, 2, 0, 0] }, content: { uri: 'https://example.com/a.b3dm' } },
+  }))
+  await expect(details(once(() => draco3d.createDecoderModule({})), get).load(settings([8.3105, 47.0505], 600, 180).frame)).rejects.toThrow('another site')
+})
+
 checkPlace('zurich', 15, ['water', 'road', 'building'], 450, { detail: true }, details(once(() => draco3d.createDecoderModule({})), cached))

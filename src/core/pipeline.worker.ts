@@ -42,10 +42,11 @@ let model: Result | undefined
 let loading: AbortController | undefined
 
 self.onmessage = async ({ data }: MessageEvent<Request>) => {
+  let signal: AbortSignal | undefined
   try {
     if (data.type === 'build') {
       loading?.abort()
-      const { signal } = (loading = new AbortController())
+      signal = (loading = new AbortController()).signal
       model = await buildModel(await wasm(), sources, data.settings, signal)
       postMessage({ id: data.id, result: model } satisfies Reply)
     } else {
@@ -54,8 +55,8 @@ self.onmessage = async ({ data }: MessageEvent<Request>) => {
       postMessage({ id: data.id, file } satisfies Reply, { transfer: [file.buffer] })
     }
   } catch (error) {
-    // A module that ran out of memory stays broken, so the next build gets a fresh one.
-    if (data.type === 'build') wasm = loadWasm()
+    // A module that ran out of memory stays broken, so the next request gets a fresh one.
+    if (!signal?.aborted) wasm = loadWasm()
     postMessage({ id: data.id, error: error instanceof Error ? error.message : String(error) } satisfies Reply)
   }
 }

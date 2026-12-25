@@ -4,15 +4,16 @@ import { buildModel, type Settings } from '../src/core/pipeline'
 import { bodies, write3mf } from '../src/core/3mf'
 import { solidOf } from '../src/core/solids'
 import { ROLES, type Part } from '../src/core/types'
+import type { BuildingMesh, Details, DetailSource } from '../src/sources/details'
 import type { Features } from '../src/sources/source'
 import { fonts, manifold, settings } from './helpers'
 
 const square = (x: number, y: number, side: number): [number, number][] => [[x, y], [x + side, y], [x + side, y + side], [x, y + side]]
 
 /** Flat ground with a street, a lake and a very low house, so every height is known. */
-async function flat(raise: number, label: number, change: (s: Settings, f: Features) => void = () => {}, metersAt = (_x: number, _y: number) => 0) {
+async function flat(raise: number, label: number, change: (s: Settings, f: Features) => void = () => {}, metersAt = (_x: number, _y: number) => 0, details?: Details) {
   const features: Features = {
-    water: [square(10, 40, 20)], ice: [], rock: [], forest: [square(-10, -10, 80)], grass: [], streams: [],
+    water: [square(10, 40, 20)], ice: [], rock: [], forest: [square(-10, -10, 80)], grass: [], town: [], streams: [],
     roads: [{ kind: 'primary', line: [[-5, 35], [65, 35]] }], buildings: [{ rings: [square(40, 45, 5)], height: 0.1 }],
   }
   const s = settings([11, 47], 600, 60)
@@ -26,6 +27,7 @@ async function flat(raise: number, label: number, change: (s: Settings, f: Featu
     }) },
     cover: { attribution: [], load: async () => null },
     fonts: async () => fonts,
+    ...(details && { details: { load: async () => details } as DetailSource }),
   }, s)
 }
 const top = (parts: Part[], role: Part['role']) =>
@@ -105,6 +107,67 @@ it('gives sloping roofs their own color and leaves flat ones alone', async () =>
   expect(solid(both, 'flat').volume()).toBeCloseTo(100 * 0.4, 0)
   expect(top(both, 'building')).toBeCloseTo(top(plain, 'building') - 0.4, 3)
   expect((await bodies(wasm, both.map((p) => (p.role === 'flat' ? { ...p, color: '#b5553c' } : p)))).some((b) => b.name === 'Tiled roofs, Flat roofs')).toBe(true)
+})
+
+it('colors roofs of houses barely wide enough for one', async () => {
+  const { parts } = await flat(0.2, 0.6, (s, f) => {
+    Object.assign(s, { roofs: true })
+    s.colors.roof = '#b5553c'
+    // 0.35 mm wide.
+    s.frame.groundWidth = 860
+    f.buildings = [{ rings: [[[40, 45], [40.7, 45], [40.7, 45.35], [40, 45.35]]], height: 6 }]
+  })
+  expect(parts.some((p) => p.role === 'roof')).toBe(true)
+})
+
+it('loses nothing when a surveyed city is built block by block', async () => {
+  const wasm = await manifold()
+  // Gabled and flat houses all over the model, some of them wall to wall.
+  const meshes = Array.from({ length: 60 }, (_, i): BuildingMesh => {
+    const [x, y, rise] = [4 + (i % 10) * 5, 5 + Math.floor(i / 10) * 9, i % 3 ? 20 : 0]
+    const [w, e] = [x, x + (i % 2 ? 4 : 5)]
+    return {
+      points: Float64Array.from([w, y, 30, e, y, 30, e, y + 2, 30 + rise, w, y + 2, 30 + rise, e, y + 4, 30, w, y + 4, 30]),
+      triangles: Uint32Array.from([0, 1, 2, 0, 2, 3, 3, 2, 4, 3, 4, 5]),
+    }
+  })
+  const city: Details = { name: 'Test', attribution: [], meshes, parts: [], datum: 'sea' }
+  const volumes = async (roof: string | null, flatRoof: string | null) => {
+    const { parts } = await flat(0.2, 0.6, (s, f) => {
+      f.roads = []
+      s.detail = true
+      Object.assign(s.colors, { roof, flat: flatRoof })
+    }, undefined, city)
+    const volume = (...roles: string[]) => parts.filter((p) => roles.includes(p.role)).reduce((sum, p) => {
+      const solid = solidOf(wasm, p.mesh)
+      expect(solid.status()).toBe('NoError')
+      return sum + solid.volume()
+    }, 0)
+    return { houses: volume('building', 'roof', 'flat'), roof: volume('roof'), flat: volume('flat'), terrain: volume('terrain') }
+  }
+  const [plain, tiled, level, both] = await Promise.all([volumes(null, null), volumes('#b5553c', null), volumes(null, '#b4b1ab'), volumes('#b5553c', '#b4b1ab')])
+  for (const split of [tiled, level, both]) {
+    expect(split.houses).toBeCloseTo(plain.houses, 0)
+    expect(split.terrain).toBeCloseTo(plain.terrain, 1)
+  }
+  expect(plain.houses).toBeGreaterThan(60 * 4 * 4 * 3)
+  expect(both.roof).toBeCloseTo(tiled.roof, 1)
+  expect(both.flat).toBeCloseTo(level.flat, 1)
+  expect(Math.min(both.roof, both.flat)).toBeGreaterThan(50)
+})
+
+it('gives towns a color of their own, under everything else', async () => {
+  const town = (color: string | null) => flat(0.2, 0.6, (s, f) => {
+    f.forest = [square(5, 5, 12)]
+    f.town = [square(4, 4, 50)]
+    s.colors.town = color
+  })
+  const [off, on] = [(await town(null)).parts, (await town('#c4886a')).parts]
+  expect(off.some((p) => p.role === 'town')).toBe(false)
+  expect(on.find((p) => p.role === 'town')).toMatchObject({ name: 'Towns', color: '#c4886a' })
+  for (const role of ['water', 'forest', 'road', 'building'] as const) {
+    expect(on.find((p) => p.role === role)!.mesh.indices.length).toBe(off.find((p) => p.role === role)!.mesh.indices.length)
+  }
 })
 
 it('writes one colored mesh per color', async () => {

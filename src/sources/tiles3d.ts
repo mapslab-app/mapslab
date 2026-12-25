@@ -71,6 +71,9 @@ function fromEarth(x: number, y: number, z: number): [number, number, number] {
   return [(Math.atan2(y, x) * 180) / Math.PI, (lat * 180) / Math.PI, p / Math.cos(lat) - n]
 }
 
+/** Far more than any map needs. It ends the search if a survey ever refers back to itself. */
+const MOST_FILES = 5000
+
 /** Loads every building of a 3D Tiles set that lies in tiles touching the frame. */
 export async function loadTiles3d(
   url: string, frame: Frame, get: GetBytes, draco: () => Promise<DecoderModule>, signal?: AbortSignal,
@@ -102,8 +105,11 @@ export async function loadTiles3d(
     return distance <= extent + reach
   }
 
+  const home = new URL(url).origin
+  let sets = 0
   const found: { url: string; matrix: Matrix }[] = []
   async function openSet(address: string, matrix: Matrix) {
+    if (++sets > MOST_FILES) throw new Error('The building survey has too many parts')
     const bytes = await get(address, signal)
     if (!bytes) return
     const { root } = JSON.parse(new TextDecoder().decode(bytes)) as { root: Tile }
@@ -116,7 +122,9 @@ export async function loadTiles3d(
     if (!near(tile.boundingVolume, matrix)) return
     const refine = tile.refine ?? inherited
     for (const content of tile.contents ?? (tile.content ? [tile.content] : [])) {
-      const address = new URL((content.uri ?? content.url)!, base).href
+      const target = new URL((content.uri ?? content.url)!, base)
+      if (target.origin !== home) throw new Error(`The building survey points to another site, ${target.host}`)
+      const address = target.href
       if (/\.json($|\?)/.test(address)) nested.push({ url: address, matrix })
       // A tile that its children replace is only a coarser copy of them.
       else if (refine === 'ADD' || !tile.children?.length) found.push({ url: address, matrix })
@@ -125,6 +133,7 @@ export async function loadTiles3d(
   }
 
   await openSet(url, IDENTITY)
+  if (found.length > MOST_FILES) throw new Error('The building survey has too many parts')
   const meshes = new Map<string, GeoMesh[]>()
   await inParallel(found, PARALLEL, async (tile) => {
     const bytes = await get(tile.url, signal)
@@ -143,6 +152,7 @@ async function readModel(file: Uint8Array, matrix: Matrix, draco: () => Promise<
     if (Array.isArray(features.RTC_CENTER)) center = features.RTC_CENTER
     start = 28 + table + tableBytes + batch + batchBytes
   }
+  if (new TextDecoder().decode(file.subarray(start, start + 4)) !== 'glTF') throw new Error('A building tile is damaged')
   const jsonLength = head.getUint32(start + 12, true)
   const gltf = JSON.parse(new TextDecoder().decode(file.subarray(start + 20, start + 20 + jsonLength))) as Gltf
   // Copied, because typed arrays need aligned offsets.
@@ -236,20 +246,26 @@ function readDraco(module: DecoderModule, bytes: Uint8Array, position: number, i
   const mesh = new module.Mesh()
   try {
     const status = decoder.DecodeArrayToMesh(new Int8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength), bytes.byteLength, mesh)
-    if (!status.ok()) throw new Error(`A building tile is damaged: ${status.error_msg()}`)
+    const problem = status.ok() ? '' : status.error_msg()
+    module.destroy(status)
+    if (problem) throw new Error(`A building tile is damaged: ${problem}`)
+    /** Has the decoder fill memory of its own, then copies it out. */
+    const filled = (size: number, fill: (at: number) => void) => {
+      const at = module._malloc(size)
+      try {
+        fill(at)
+        return module.HEAPF32.buffer.slice(at, at + size) as ArrayBuffer
+      } finally {
+        module._free(at)
+      }
+    }
     const floats = (unique: number, width: number) => {
       const size = mesh.num_points() * width * 4
-      const at = module._malloc(size)
-      decoder.GetAttributeDataArrayForAllPoints(mesh, decoder.GetAttributeByUniqueId(mesh, unique), module.DT_FLOAT32, size, at)
-      const out = new Float32Array(module.HEAPF32.buffer, at, size / 4).slice()
-      module._free(at)
-      return out
+      return new Float32Array(filled(size, (at) =>
+        decoder.GetAttributeDataArrayForAllPoints(mesh, decoder.GetAttributeByUniqueId(mesh, unique), module.DT_FLOAT32, size, at)))
     }
     const size = mesh.num_faces() * 12
-    const at = module._malloc(size)
-    decoder.GetTrianglesUInt32Array(mesh, size, at)
-    const indices = new Uint32Array(module.HEAPF32.buffer, at, size / 4).slice()
-    module._free(at)
+    const indices = new Uint32Array(filled(size, (at) => decoder.GetTrianglesUInt32Array(mesh, size, at)))
     return { positions: floats(position, 3), ids: id === undefined ? null : floats(id, 1), indices }
   } finally {
     module.destroy(mesh)

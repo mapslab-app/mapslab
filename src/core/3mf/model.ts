@@ -22,7 +22,7 @@ export function modelEntries(bodies: Body[], info: ModelInfo): Entry[] {
 ${infoMetadata(info)} <resources>
 `
     for (const [i, { color }] of bodies.entries()) {
-      yield `<m:colorgroup id="${groupId(i)}"><m:color color="${color.toUpperCase()}FF"/></m:colorgroup>\n`
+      yield `<m:colorgroup id="${groupId(i)}"><m:color color="${xml(color.toUpperCase())}FF"/></m:colorgroup>\n`
     }
     for (const [i, { name, mesh }] of bodies.entries()) {
       yield `<object id="${i + 1}" name="${xml(name)}" type="model" pid="${groupId(i)}" pindex="0"><mesh><vertices>\n`

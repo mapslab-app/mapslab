@@ -5,6 +5,10 @@ import type { ModelInfo } from '../core/types'
 const waiting = new Map<number, { resolve(r: Reply): void; reject(e: Error): void }>()
 let next = 0
 let worker: Worker | undefined = start()
+let built = false
+
+/** Whether the worker still holds a model to export. */
+export const hasModel = () => built
 
 function start(): Worker {
   const started = new Worker(new URL('../core/pipeline.worker.ts', import.meta.url), { type: 'module' })
@@ -23,6 +27,7 @@ function start(): Worker {
 function stop(reason?: string) {
   worker?.terminate()
   worker = undefined
+  built = false
   for (const call of waiting.values()) call.reject(new Error(reason || 'The model builder stopped'))
   waiting.clear()
 }
@@ -38,7 +43,9 @@ function ask(request: WithoutId<Request>): Promise<Reply> {
 }
 
 export async function build(settings: Settings): Promise<Result> {
-  return ((await ask({ type: 'build', settings })) as { result: Result }).result
+  const { result } = (await ask({ type: 'build', settings })) as { result: Result }
+  built = true
+  return result
 }
 
 export async function export3mf(info: ModelInfo) {

@@ -51,7 +51,7 @@ export type Result = {
 }
 
 export const NAMES: Record<Role, string> = {
-  terrain: 'Terrain', water: 'Water', ice: 'Ice', rock: 'Rock', forest: 'Forest', grass: 'Grass', road: 'Streets', building: 'Buildings', roof: 'Tiled roofs', flat: 'Flat roofs',
+  terrain: 'Terrain', water: 'Water', ice: 'Ice', rock: 'Rock', forest: 'Forest', grass: 'Grass', town: 'Towns', road: 'Streets', building: 'Buildings', roof: 'Tiled roofs', flat: 'Flat roofs',
 }
 
 export async function buildModel(
@@ -138,9 +138,9 @@ export async function buildModel(
       inlays: s.inlays, embed: EMBED, tiled: s.colors.roof !== null, flat: s.colors.flat !== null,
     })
     const parts = ROLES.flatMap((role): Part[] => {
-      const solid = solids[role]
-      if (!solid || solid.isEmpty()) return []
-      return [{ role, name: NAMES[role], color: s.colors[role] ?? s.colors.terrain, mesh: toMesh(solid) }]
+      const mesh = solids[role]
+      if (!mesh?.indices.length) return []
+      return [{ role, name: NAMES[role], color: s.colors[role] ?? s.colors.terrain, mesh }]
     })
     if (s.label && label && !label.solid.isEmpty()) parts.push({ role: 'label', name: 'Label', color: s.label.color, mesh: toMesh(label.solid) })
     lap('solids')

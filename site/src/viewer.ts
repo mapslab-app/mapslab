@@ -5,8 +5,8 @@ import {
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { loadSlab } from './slab'
 
-/** How far each layer rises when the slab is fully apart, in mm. */
-const LIFT: Record<string, number> = { Water: 24, Grass: 42, Forest: 42, Streets: 62, Buildings: 86, Tiled_roofs: 108, Flat_roofs: 108 }
+/** How far each layer rises when the slab is fully apart, in mm. Roofs are paint on the buildings, so they rise with them. */
+const LIFT: Record<string, number> = { Water: 24, Grass: 42, Forest: 42, Streets: 62, Buildings: 86, Tiled_roofs: 86, Flat_roofs: 86 }
 const START = { turn: MathUtils.degToRad(28), tilt: MathUtils.degToRad(50) }
 const UP = new Vector3(0, 0, 1)
 

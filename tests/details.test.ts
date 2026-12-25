@@ -9,7 +9,7 @@ import { ROOF_SHAPES } from '../src/core/shapes'
 import type { Surface } from '../src/core/terrain'
 import { details, type BuildingMesh, type Details } from '../src/sources/details'
 import { checkPlace } from './place'
-import { cached, manifold } from './helpers'
+import { cached, manifold, settings } from './helpers'
 
 let wasm: ManifoldToplevel
 const arena = new Arena()
@@ -107,5 +107,16 @@ it('spans a valley with a deck, and fills a gap too low to print', () => {
   expect(low).toHaveLength(1)
   expect(under(low, 14)).toBeGreaterThan(0)
 })
+
+it('keeps the survey next to water, and leaves it at a border', async () => {
+  const source = details(once(() => draco3d.createDecoderModule({})), cached)
+  const name = async (center: [number, number], ground: number) => (await source.load(settings(center, ground, 180).frame))?.name
+  expect(await Promise.all([
+    name([4.487, 51.909], 400), // Rotterdam, on the river
+    name([8.3105, 47.0505], 600), // Lucerne, on the lake
+    name([7.5895, 47.5900], 1200), // Basel, reaching into Germany and France
+    name([9.1758, 47.6560], 600), // Constance and Kreuzlingen
+  ])).toEqual(['3DBAG', 'swissBUILDINGS3D', 'Overture', 'Overture'])
+}, 60_000)
 
 checkPlace('zurich', 15, ['water', 'road', 'building'], 450, { detail: true }, details(once(() => draco3d.createDecoderModule({})), cached))

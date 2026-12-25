@@ -1,4 +1,4 @@
-import { VectorTile } from '@mapbox/vector-tile'
+import { VectorTile, type VectorTileFeature, type VectorTileLayer } from '@mapbox/vector-tile'
 import type { DecoderModule } from 'draco3dgltf'
 import { PbfReader } from 'pbf'
 import { PMTiles } from 'pmtiles'
@@ -47,6 +47,8 @@ const SURVEYS: Survey[] = [
 const OVERTURE = 'https://overturemaps-extras-us-west-2.s3.us-west-2.amazonaws.com/'
 const ZOOM = 14
 const MAX_TILES = 24
+/** Share of the buildings that a survey may lack, such as houseboats. */
+const MISSED = 0.05
 
 export function details(draco: () => Promise<DecoderModule>, get: GetBytes = getBytes): DetailSource {
   /** Only the last two monthly releases stay online. */
@@ -64,8 +66,15 @@ export function details(draco: () => Promise<DecoderModule>, get: GetBytes = get
       for (const { box: [west, south, east, north], url, ...survey } of SURVEYS) {
         if (!ring.every(([lon, lat]) => lon > west && lon < east && lat > south && lat < north)) continue
         const meshes = (await loadTiles3d(url, frame, get, draco, signal)).flatMap((mesh) => toModel(mesh, frame))
-        // The boxes reach into neighboring countries.
-        if (meshes.length && coversFrame(meshes, frame)) return { ...survey, meshes, parts: [] }
+        if (!meshes.length) continue
+        const covered = new Set(meshes.map(({ points: [x, y] }) => quarter(x, y, frame)))
+        if (covered.size < 4) {
+          // An empty quarter is water or fields, or the survey ends at a border. Then one source for all of it looks better than two.
+          const all = (await overtureTiles(frame, await archive(), signal)).flatMap(({ layers, place }) => polygons(layers.building).map((f) => place(f)[0][0]))
+            .filter(([x, y]) => x > 0 && x < frame.size[0] && y > 0 && y < frame.size[1])
+          if (all.filter(([x, y]) => !covered.has(quarter(x, y, frame))).length > all.length * MISSED) break
+        }
+        return { ...survey, meshes, parts: [] }
       }
       return overture(frame, await archive(), signal)
     },
@@ -87,39 +96,44 @@ function toModel({ points, triangles }: GeoMesh, frame: Frame): BuildingMesh[] {
   return right > 0 && left < frame.size[0] && back > 0 && front < frame.size[1] ? [{ points: out, triangles }] : []
 }
 
-/** At a border the survey ends inside the frame. Then one source for all of it looks better than two. */
-function coversFrame(meshes: BuildingMesh[], { size: [w, h] }: Frame): boolean {
-  const quarters = new Set(meshes.map(({ points: [x, y] }) => (x > w / 2 ? 1 : 0) + (y > h / 2 ? 2 : 0)))
-  return quarters.size === 4
-}
+const quarter = (x: number, y: number, { size: [w, h] }: Frame) => (x > w / 2 ? 1 : 0) + (y > h / 2 ? 2 : 0)
 
-async function overture(frame: Frame, archive: PMTiles, signal?: AbortSignal): Promise<Details | null> {
-  if (tileCount(frame, ZOOM) > MAX_TILES) return null
+type OvertureTile = { layers: VectorTile['layers']; place: (feature: VectorTileFeature) => Ring[] }
+
+async function overtureTiles(frame: Frame, archive: PMTiles, signal?: AbortSignal): Promise<OvertureTile[]> {
+  if (tileCount(frame, ZOOM) > MAX_TILES) return []
   const toMm = mercatorToModel(frame)
   const n = 2 ** ZOOM
-  const wanted = tilesCovering(frame, ZOOM)
-  const found = new Map<object, VectorTile>()
-  await inParallel(wanted, 4, async (id) => {
+  const tiles: OvertureTile[] = []
+  await inParallel(tilesCovering(frame, ZOOM), 4, async (id) => {
     const tile = await archive.getZxy(ZOOM, columnOf(id), id.y, signal)
-    if (tile) found.set(id, new VectorTile(new PbfReader(new Uint8Array(tile.data))))
+    if (!tile) return
+    tiles.push({
+      layers: new VectorTile(new PbfReader(new Uint8Array(tile.data))).layers,
+      place: (feature) => feature.loadGeometry().map((ring) =>
+        ring.map((q) => apply(toMm, (id.x + q.x / feature.extent) / n, (id.y + q.y / feature.extent) / n)).reverse()),
+    })
   })
+  return tiles
+}
+
+const polygons = (layer?: VectorTileLayer) =>
+  Array.from({ length: layer?.length ?? 0 }, (_, i) => layer!.feature(i)).filter((f) => f.type === 3 && !f.properties.is_underground)
+
+async function overture(frame: Frame, archive: PMTiles, signal?: AbortSignal): Promise<Details | null> {
   const parts: BuildingPart[] = []
-  for (const id of wanted) {
-    const layers = found.get(id)?.layers ?? {}
+  for (const { layers, place } of await overtureTiles(frame, archive, signal)) {
     for (const name of ['building', 'building_part']) {
-      for (let i = 0; i < (layers[name]?.length ?? 0); i++) {
-        const feature = layers[name].feature(i)
+      for (const feature of polygons(layers[name])) {
         const p = feature.properties
         const shape = ROOF_SHAPES.find((s) => s === p.roof_shape)
         // Without parts or a roof the plain map knows as much. The outline of a building with parts is only their hull.
-        if (feature.type !== 3 || p.is_underground || (name === 'building' && (p.has_parts || !shape))) continue
-        const rings = feature.loadGeometry().map((ring) =>
-          ring.map((q) => apply(toMm, (id.x + q.x / feature.extent) / n, (id.y + q.y / feature.extent) / n)).reverse())
+        if (name === 'building' && (p.has_parts || !shape)) continue
         const bottom = Number(p.min_height) || (Number(p.min_floor) || 0) * 3
         const top = Number(p.height) || (Number(p.num_floors) || 0) * 3 || bottom + 5
         if (top <= bottom) continue
         parts.push({
-          rings, bottom, top,
+          rings: place(feature), bottom, top,
           roof: shape ? {
             shape, height: Number(p.roof_height) || undefined, across: p.roof_orientation === 'across',
             direction: p.roof_direction === undefined ? undefined : Number(p.roof_direction),

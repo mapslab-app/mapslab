@@ -5,7 +5,7 @@ import type { Settings } from '../../src/core/pipeline'
 import { buildModel } from '../../src/core/pipeline'
 import { describePlace } from '../../src/core/label'
 import { scaleOf, type Frame } from '../../src/core/project'
-import { ROLES, type Role } from '../../src/core/types'
+import { ROLES } from '../../src/core/types'
 import { mapterhorn } from '../../src/sources/mapterhorn'
 import { openFreeMap } from '../../src/sources/openfreemap'
 import { bytesWith, type GetBytes } from '../../src/sources/source'
@@ -22,13 +22,13 @@ function settings({ center, ground, title, rotation = 0, single }: Place): Setti
   const flush = { depth: 0.6, raise: 0 }
   return {
     frame,
-    colors: Object.fromEntries(ROLES.map((role) => [role, colorOf(defaults.layers[role].color)])) as Record<Role, string>,
+    colors: Object.fromEntries(ROLES.map((role) => [role, defaults.layers[role].on ? colorOf(defaults.layers[role].color) : null])) as Settings['colors'],
     inlays: {
       water: single ? { depth: 1, raise: -0.8 } : { depth: 0.8, raise: -0.4 },
       ice: flush, rock: flush, forest: flush, grass: flush,
       road: { depth: 0.6, raise: single ? 0.4 : 0.2 },
     },
-    label: { title, detail: describePlace(center, scaleOf(frame)), heights: null, color: colorOf(defaults.label.color), raise: 0.6 },
+    label: { title, detail: describePlace(center, scaleOf(frame)), heights: defaults.label.heights ? defaults.label.unit : null, color: colorOf(defaults.label.color), raise: 0.6 },
     fillBlanks: true, detail: false, roofs: true, base: 2, exaggeration: 1, buildingScale: 1, smoothing: 1,
   }
 }

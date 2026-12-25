@@ -1,5 +1,5 @@
 import type { CrossSection, Manifold, ManifoldToplevel } from 'manifold-3d'
-import { footing, HIDDEN, SKIN, STAND_OUT } from './fine'
+import { FEATURE, footing, HIDDEN, ROOF, SKIN, STAND_OUT, TILED } from './fine'
 import type { Lettering } from './label'
 import type { Arena, Areas } from './layers'
 import { gable, ridgePoints, type Roof } from './roofs'
@@ -11,6 +11,9 @@ export type SolidOptions = {
   inlays: Record<Skin, Inlay>
   /** How far buildings reach into the ground, in mm. */
   embed: number
+  /** Make sloping or flat roofs a part of their own. Otherwise they stay with the building. */
+  tiled?: boolean
+  flat?: boolean
 }
 
 export function buildSolids(
@@ -66,10 +69,36 @@ export function buildSolids(
   if (blocks.length) {
     solids.building = arena.keep(Manifold.union(blocks))
     cuts.push(solids.building)
+    if (o.tiled || o.flat) {
+      const slopes = arena.keep(arena.keep(sloping(solids.building)).extrude(solids.building.boundingBox().max[2] + 1))
+      const top = arena.keep(solids.building.subtract(shifted(solids.building, -ROOF)))
+      const [tiled, flat] = top.split(slopes).map((part) => arena.keep(part))
+      solids.building = arena.keep(solids.building.subtract(o.tiled && o.flat ? top : o.tiled ? tiled : flat))
+      if (o.tiled) solids.roof = tiled
+      if (o.flat) solids.flat = flat
+    }
   }
   if (label) cuts.push(label.cut)
   solids.terrain = cuts.length ? arena.keep(land.subtract(arena.keep(Manifold.union(cuts)))) : land
   return solids
+
+  /** Ground plan of every roof that slopes, from pitched roofs to spires. */
+  function sloping(solid: Manifold): CrossSection {
+    const { positions, indices } = toMesh(solid)
+    const flattest = Math.cos((TILED * Math.PI) / 180)
+    const faces: [number, number][][] = []
+    for (let i = 0; i < indices.length; i += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => positions.subarray(indices[i + k] * 3, indices[i + k] * 3 + 3))
+      const [ux, uy, uz, vx, vy, vz] = [b[0] - a[0], b[1] - a[1], b[2] - a[2], c[0] - a[0], c[1] - a[1], c[2] - a[2]]
+      const up = ux * vy - uy * vx
+      const slope = up / Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, up)
+      if (slope > 0.02 && slope < flattest) faces.push([[a[0], a[1]], [b[0], b[1]], [c[0], c[1]]])
+    }
+    // Takes in the flat strip along each ridge, then drops slivers such as walls that lean a little.
+    const grow = (area: CrossSection, by: number) => arena.keep(area.offset(by, 'Miter', 2))
+    const closed = grow(grow(arena.keep(new wasm.CrossSection(faces)), 0.6 * FEATURE), -0.6 * FEATURE)
+    return grow(grow(closed, -FEATURE), FEATURE).intersect(closed)
+  }
 
   /** Pillars under parts that hang in the air on their own, such as a sphere on legs too thin for the map. */
   function supports(shapes: Manifold): Manifold[] {

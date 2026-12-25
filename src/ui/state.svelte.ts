@@ -61,7 +61,8 @@ export function currentSettings(): Settings {
     frame,
     colors: Object.fromEntries(ROLES.map((role) => {
       const { on, color } = app.layers[role]
-      return [role, on || role === 'terrain' ? colorOf(color) : null]
+      const shown = role === 'terrain' || (on && (!single || (role !== 'roof' && role !== 'flat')))
+      return [role, shown ? colorOf(color) : null]
     })) as Record<Role, string | null>,
     // Water lies below the ground, streets and railways above it. In one color the relief has to do all the work.
     inlays: {

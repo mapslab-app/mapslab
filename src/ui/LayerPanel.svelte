@@ -13,7 +13,7 @@
     <label><input type="radio" name="colors" value="single" bind:group={app.colors} /> One color</label>
   </div>
   <ul>
-    {#each ROLES as role (role)}
+    {#each ROLES.filter((r) => (r !== 'roof' && r !== 'flat') || (app.colors === 'multi' && app.layers.building.on)) as role (role)}
       {const layer = $derived(app.layers[role])}
       <li>
         <label class="name">

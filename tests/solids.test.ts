@@ -77,6 +77,36 @@ it('joins everything of one color into a single solid', async () => {
   expect(solid.volume()).toBeCloseTo(parts.reduce((sum, p) => sum + solidOf(wasm, p.mesh).volume(), 0), 0)
 })
 
+it('gives sloping roofs their own color and leaves flat ones alone', async () => {
+  const wasm = await manifold()
+  const town = (s: Settings, f: Features) => {
+    s.roofs = true
+    // A small house gets a pitched roof, the hall is too large for one.
+    f.buildings = [{ rings: [[[40, 45], [41.2, 45], [41.2, 45.9], [40, 45.9]]], height: 6 }, { rings: [square(45, 42, 10)], height: 20 }]
+  }
+  const plain = (await flat(0.2, 0.6, town)).parts
+  const { parts } = await flat(0.2, 0.6, (s, f) => {
+    town(s, f)
+    s.colors.roof = '#b5553c'
+  })
+  const solid = (from: Part[], role: Part['role']) => solidOf(wasm, from.find((p) => p.role === role)!.mesh)
+  const roof = solid(parts, 'roof')
+  expect(roof.volume() + solid(parts, 'building').volume()).toBeCloseTo(solid(plain, 'building').volume(), 2)
+  expect(roof.boundingBox().min[0]).toBeCloseTo(40, 1)
+  expect(roof.boundingBox().max[0]).toBeCloseTo(41.2, 1)
+  expect(top(parts, 'building')).toBeCloseTo(top(plain, 'building'), 3)
+  expect(plain.some((p) => p.role === 'roof')).toBe(false)
+
+  const both = (await flat(0.2, 0.6, (s, f) => {
+    town(s, f)
+    Object.assign(s.colors, { roof: '#b5553c', flat: '#b4b1ab' })
+  })).parts
+  expect(solid(both, 'roof').volume()).toBeCloseTo(roof.volume(), 3)
+  expect(solid(both, 'flat').volume()).toBeCloseTo(100 * 0.4, 0)
+  expect(top(both, 'building')).toBeCloseTo(top(plain, 'building') - 0.4, 3)
+  expect((await bodies(wasm, both.map((p) => (p.role === 'flat' ? { ...p, color: '#b5553c' } : p)))).some((b) => b.name === 'Tiled roofs, Flat roofs')).toBe(true)
+})
+
 it('writes one colored mesh per color', async () => {
   const wasm = await manifold()
   const { parts } = await flat(0.2, 0.6)

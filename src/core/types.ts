@@ -1,8 +1,8 @@
 /** Thin colored skins on the terrain. Where two overlap on the map, the earlier one wins. */
 export const SKINS = ['road', 'water', 'ice', 'forest', 'rock', 'grass'] as const
 export type Skin = (typeof SKINS)[number]
-export type Role = 'terrain' | Skin | 'building'
-export const ROLES: Role[] = ['terrain', 'water', 'ice', 'rock', 'forest', 'grass', 'road', 'building']
+export type Role = 'terrain' | Skin | 'building' | 'roof' | 'flat'
+export const ROLES: Role[] = ['terrain', 'water', 'ice', 'rock', 'forest', 'grass', 'road', 'building', 'roof', 'flat']
 
 export type Mesh = { positions: Float32Array; indices: Uint32Array }
 

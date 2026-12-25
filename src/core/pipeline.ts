@@ -14,7 +14,7 @@ import { ROLES, type Part, type Role, type Skin } from './types'
 
 export type Settings = {
   frame: Frame
-  /** Color per role as #rrggbb, or null when the layer is off. Terrain is always on. */
+  /** Color per role as #rrggbb, or null when the layer is off. Terrain is always on. Without a color for roofs, they belong to the buildings. */
   colors: Record<Role, string | null> & { terrain: string }
   inlays: Record<Skin, Inlay>
   /** Lettering on the front wall, raised (above 0) or engraved (below 0) by `raise` mm. `heights` adds the height range. */
@@ -51,7 +51,7 @@ export type Result = {
 }
 
 export const NAMES: Record<Role, string> = {
-  terrain: 'Terrain', water: 'Water', ice: 'Ice', rock: 'Rock', forest: 'Forest', grass: 'Grass', road: 'Streets', building: 'Buildings',
+  terrain: 'Terrain', water: 'Water', ice: 'Ice', rock: 'Rock', forest: 'Forest', grass: 'Grass', road: 'Streets', building: 'Buildings', roof: 'Tiled roofs', flat: 'Flat roofs',
 }
 
 export async function buildModel(
@@ -135,7 +135,7 @@ export async function buildModel(
     const bridges = bridgeDecks(wasm, arena, areas.bridges, ground, { mmPerMeter: k * s.exaggeration, raise, embed: EMBED })
     const label = s.label && lettering?.rings.length ? labelSolid(wasm, arena, lettering.rings, s.label.raise) : null
     const solids = buildSolids(wasm, arena, ground, areas, label, { buildings: detailed?.solids ?? [], bridges, floating: !!details?.parts.length }, {
-      inlays: s.inlays, embed: EMBED,
+      inlays: s.inlays, embed: EMBED, tiled: s.colors.roof !== null, flat: s.colors.flat !== null,
     })
     const parts = ROLES.flatMap((role): Part[] => {
       const solid = solids[role]

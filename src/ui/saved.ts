@@ -30,7 +30,7 @@ export const defaults: Saved = {
   layers: {
     terrain: layer('#d9cdb4'), water: layer('#3c82c8'), ice: layer('#f2f2f2'), rock: layer('#8f8c88'),
     forest: layer('#3f6b3a'), grass: layer('#8db56b'),
-    road: layer('#4a4a4a'), building: layer('#f2f2f2'),
+    road: layer('#4a4a4a'), building: layer('#f2f2f2'), roof: { on: false, color: '#b5553c' }, flat: { on: false, color: '#b4b1ab' },
   },
   label: { on: true, title: '', heights: true, unit: 'm', color: '#4a4a4a', raise: 0.6 }, place: null,
   exaggeration: 1, buildingScale: 1, fillBlanks: true, detail: true, roofs: true,

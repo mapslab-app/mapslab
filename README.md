@@ -23,7 +23,7 @@ npm run dev
 
 1. **Find a place** and drag the frame over it. It covers 300 m to 100 km.
 2. **Set the size** in millimeters, square or rectangular. Check that it fits your bed, see [Print bed sizes](#print-bed-sizes).
-3. **Pick a color per layer.** Layers with the same color become one part, so four filaments are enough if you double up. Water lies 0.4 mm below the ground, streets and railways 0.2 mm above it. In a single color both are doubled.
+3. **Pick a color per layer.** Layers with the same color become one part, so four filaments are enough if you double up. Water lies 0.4 mm below the ground, streets and railways 0.2 mm above it. In a single color both are doubled. Sloping roofs can be tile red, or any other color: tick Tiled roofs. Flat roofs have their own switch and color, and otherwise look like the building.
 4. **Build and download.** You get one 3MF with the colors in it, for filament, resin and full color inkjet printers alike. See [Printers and slicers](#printers-and-slicers).
 
 The front wall carries the name, coordinates and scale, and if you like the lowest and highest point above sea level, in meters or feet. Raise the letters, engrave them, or turn them off.
@@ -42,7 +42,7 @@ Each color is one closed mesh, and none of them overlap. The file stores the col
 | OrcaSlicer | Gives each color its own filament slot. Set the filament colors yourself. Untested |
 | PrusaSlicer 2.9.1 | Ignores colors in a 3MF. Answer Yes when it asks whether to load a single object with multiple parts. The parts then get filaments 1, 2, 3 and so on, in the order the app lists them. Tested from the command line: it finds every part, and all are closed |
 | Resin | Pick One color. The model is then a single closed solid |
-| Full color inkjet and print services | Need support for 3MF with colors. Untested |
+| Full color inkjet and print services | JLC3DP reads the colors and quotes its full color resin (WJP). Nothing printed yet |
 
 ## Print bed sizes
 

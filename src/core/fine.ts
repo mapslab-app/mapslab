@@ -23,6 +23,10 @@ export const STAND_OUT = 0.2
 export const RIM = 1.25
 /** Least sideways thickness of a colored skin, so that no other color shines through. */
 export const SKIN = 0.8
+/** Thickness of roofs that have their own color. */
+export const ROOF = 0.4
+/** Roofs flatter than this, in degrees, carry no tiles. */
+export const TILED = 10
 /** Nothing but the terrain reaches lower than this. */
 export const FLOOR = 0.2
 /** Where a building starts underground. Common levels keep thousands of hidden steps out of the model. */

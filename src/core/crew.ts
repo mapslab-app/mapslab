@@ -23,15 +23,13 @@ export function share(sizes: number[], workers: number): number[][] {
 const triangles = (job: BlockJob) => [...job.buildings, ...job.foundations].reduce((sum, m) => sum + m.indices.length / 3, 0)
 
 /** Workers that build city blocks side by side. `alone` takes over when they fail. */
-export function hireCrew(size: number, alone: () => Promise<BuildBlocks>, signal?: AbortSignal): { build: BuildBlocks; dismiss(): void } {
+export function hireCrew(size: number, alone: () => Promise<BuildBlocks>): { build: BuildBlocks; dismiss(): void } {
   const workers: Worker[] = []
   const dismiss = () => workers.splice(0).forEach((worker) => worker.terminate())
-  signal?.addEventListener('abort', dismiss)
   const listen = (worker: Worker, on: (done: Done) => void, failed: (error: Error) => void) => {
     worker.onmessage = ({ data }: MessageEvent<Done>) => (typeof data === 'object' && 'error' in data ? failed(new Error(data.error)) : on(data))
     worker.onerror = (event) => failed(new Error(event.message || 'A block worker stopped'))
     worker.onmessageerror = () => failed(new Error('A block worker sent something unreadable'))
-    signal?.addEventListener('abort', () => failed(signal.reason))
   }
   const ready = Promise.all(Array.from({ length: size }, () => new Promise<void>((resolve, reject) => {
     const worker = new Worker(new URL('./block.worker.ts', import.meta.url), { type: 'module' })
@@ -41,9 +39,8 @@ export function hireCrew(size: number, alone: () => Promise<BuildBlocks>, signal
   ready.catch(() => {})
 
   const build: BuildBlocks = async (plan, jobs) => {
-    const instead = async (error: unknown) => {
+    const instead = async (error: unknown): Promise<{ pieces: Promise<Pieces[]> }> => {
       dismiss()
-      if (signal?.aborted) throw error
       console.warn('Building the city blocks one by one:', error)
       return (await alone())(plan, jobs)
     }

@@ -1,6 +1,6 @@
 import { strFromU8, unzipSync } from 'fflate'
 import { expect, it } from 'vitest'
-import { buildModel, type Settings } from '../src/core/pipeline'
+import { addBlocks, buildGround, buildModel, planModel, type Settings, type Sources } from '../src/core/pipeline'
 import { bodies, write3mf } from '../src/core/3mf'
 import { solidOf } from '../src/core/blocks'
 import { ROLES, type Part } from '../src/core/types'
@@ -11,7 +11,12 @@ import { fonts, manifold, settings } from './helpers'
 const square = (x: number, y: number, side: number): [number, number][] => [[x, y], [x + side, y], [x + side, y + side], [x, y + side]]
 
 /** Flat ground with a street, a lake and a very low house, so every height is known. */
-async function flat(raise: number, label: number, change: (s: Settings, f: Features) => void = () => {}, metersAt = (_x: number, _y: number) => 0, details?: Details) {
+async function flat(...args: Parameters<typeof place>) {
+  const [sources, s] = place(...args)
+  return buildModel(await manifold(), sources, s)
+}
+
+function place(raise: number, label: number, change: (s: Settings, f: Features) => void = () => {}, metersAt = (_x: number, _y: number) => 0, details?: Details): [Sources, Settings] {
   const features: Features = {
     water: [square(10, 40, 20)], ice: [], rock: [], forest: [square(-10, -10, 80)], grass: [], town: [], streams: [],
     roads: [{ kind: 'primary', line: [[-5, 35], [65, 35]] }], buildings: [{ rings: [square(40, 45, 5)], height: 0.1 }],
@@ -20,7 +25,7 @@ async function flat(raise: number, label: number, change: (s: Settings, f: Featu
   s.inlays.road = { depth: 0.6, raise }
   s.label = { title: 'ÀÉẪ', detail: '', heights: null, color: s.colors.terrain, raise: label }
   change(s, features)
-  return buildModel(await manifold(), {
+  return [{
     features: { attribution: [], load: async () => features },
     heights: { attribution: [], load: async (_, cols, rows) => ({
       cols, rows, meters: Float32Array.from({ length: cols * rows }, (_, i) => metersAt((i % cols) / (cols - 1), Math.floor(i / cols) / (rows - 1))),
@@ -28,7 +33,7 @@ async function flat(raise: number, label: number, change: (s: Settings, f: Featu
     cover: { attribution: [], load: async () => null },
     fonts: async () => fonts,
     ...(details && { details: { load: async () => details } as DetailSource }),
-  }, s)
+  }, s]
 }
 const top = (parts: Part[], role: Part['role']) =>
   parts.find((p) => p.role === role)!.mesh.positions.reduce((high, v, i) => (i % 3 === 2 ? Math.max(high, v) : high), 0)
@@ -120,9 +125,8 @@ it('colors roofs of houses barely wide enough for one', async () => {
   expect(parts.some((p) => p.role === 'roof')).toBe(true)
 })
 
-it('loses nothing when a surveyed city is built block by block', async () => {
-  const wasm = await manifold()
-  // Gabled and flat houses all over the model, some of them wall to wall.
+/** Gabled and flat houses all over the model, some of them wall to wall. */
+function city(): Details {
   const meshes = Array.from({ length: 60 }, (_, i): BuildingMesh => {
     const [x, y, rise] = [4 + (i % 10) * 5, 5 + Math.floor(i / 10) * 9, i % 3 ? 20 : 0]
     const [w, e] = [x, x + (i % 2 ? 4 : 5)]
@@ -131,13 +135,33 @@ it('loses nothing when a surveyed city is built block by block', async () => {
       triangles: Uint32Array.from([0, 1, 2, 0, 2, 3, 3, 2, 4, 3, 4, 5]),
     }
   })
-  const city: Details = { name: 'Test', attribution: [], meshes, parts: [], datum: 'sea' }
+  return { name: 'Test', attribution: [], meshes, parts: [], datum: 'sea' }
+}
+
+it('builds the same model in the three steps that phones take', async () => {
+  const wasm = await manifold()
+  const [sources, s] = place(0.2, 0.6, (s) => {
+    s.detail = true
+    Object.assign(s.colors, { roof: '#b5553c', flat: '#b4b1ab' })
+  }, undefined, city())
+  const whole = await buildModel(wasm, sources, s)
+  // Copied as on the way between workers, which shows that nothing of WebAssembly is left in it.
+  const plan = structuredClone(await planModel(wasm, sources, s))
+  const { result, blocks } = structuredClone(await buildGround(wasm, plan, s))
+  const { timings: _, ...steps } = await addBlocks(wasm, result, blocks!, s)
+  const { timings: __, ...once } = whole
+  expect(steps).toEqual(once)
+  expect(steps.parts.map((p) => p.role)).toContain('roof')
+})
+
+it('loses nothing when a surveyed city is built block by block', async () => {
+  const wasm = await manifold()
   const volumes = async (roof: string | null, flatRoof: string | null) => {
     const { parts } = await flat(0.2, 0.6, (s, f) => {
       f.roads = []
       s.detail = true
       Object.assign(s.colors, { roof, flat: flatRoof })
-    }, undefined, city)
+    }, undefined, city())
     const volume = (...roles: string[]) => parts.filter((p) => roles.includes(p.role)).reduce((sum, p) => {
       const solid = solidOf(wasm, p.mesh)
       expect(solid.status()).toBe('NoError')

@@ -67,7 +67,7 @@ export function details(draco: () => Promise<DecoderModule>, get: GetBytes = get
       const nearby = async () => (loaded ??= await overtureTiles(frame, await archive(), signal))
       for (const { box: [west, south, east, north], url, ...survey } of SURVEYS) {
         if (!ring.every(([lon, lat]) => lon > west && lon < east && lat > south && lat < north)) continue
-        const meshes = (await loadTiles3d(url, frame, get, draco, signal)).flatMap((mesh) => toModel(mesh, frame))
+        const meshes = await loadTiles3d(url, frame, get, draco, (mesh) => toModel(mesh, frame), signal)
         if (!meshes.length) continue
         const covered = new Set(meshes.map(({ points: [x, y] }) => quarter(x, y, frame)))
         if (covered.size < 4) {

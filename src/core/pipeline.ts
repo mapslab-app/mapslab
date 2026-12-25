@@ -1,17 +1,17 @@
 import type { ManifoldToplevel } from 'manifold-3d'
 import type { Font } from 'opentype.js'
 import type { DetailSource } from '../sources/details'
-import type { CoverSource, FeatureSource, HeightSource } from '../sources/source'
+import type { CoverSource, FeatureSource, HeightSource, Ring } from '../sources/source'
 import { bridgeDecks } from './bridges'
 import { detailedBuildings } from './details'
 import { gridStep, RIM } from './fine'
 import { describeHeights, labelDepth, labelSolid, layoutLabel, type LabelText, type Unit } from './label'
-import { Arena, layoutAreas } from './layers'
+import { Arena, layoutAreas, type BuildingBand } from './layers'
 import { mmPerMeter, type Frame } from './project'
-import { toMesh, type BuildBlocks } from './blocks'
+import { HOUSES, inTurn, joinPieces, toMesh, type BlockJob, type BlockPlan, type BuildBlocks } from './blocks'
 import { buildSolids, type Inlay } from './solids'
-import { gridSize, surface } from './terrain'
-import { ROLES, type Part, type Role, type Skin } from './types'
+import { gridSize, surface, type Surface } from './terrain'
+import { ROLES, SKINS, type Mesh, type Part, type Role, type Skin } from './types'
 
 export type Settings = {
   frame: Frame
@@ -55,13 +55,69 @@ export const NAMES: Record<Role, string> = {
   terrain: 'Terrain', water: 'Water', ice: 'Ice', rock: 'Rock', forest: 'Forest', grass: 'Grass', town: 'Towns', road: 'Streets', building: 'Buildings', roof: 'Tiled roofs', flat: 'Flat roofs',
 }
 
-export async function buildModel(
-  wasm: ManifoldToplevel,
-  sources: { features: FeatureSource; heights: HeightSource; cover: CoverSource; details?: DetailSource; fonts: () => Promise<Font[]> },
-  s: Settings,
-  signal?: AbortSignal,
-  blocks?: BuildBlocks,
-): Promise<Result> {
+const partsOf = (meshes: Partial<Record<Role, Mesh>>, { colors }: Settings) => ROLES.flatMap((role): Part[] => {
+  const mesh = meshes[role]
+  if (!mesh?.indices.length) return []
+  return [{ role, name: NAMES[role], color: colors[role] ?? colors.terrain, mesh }]
+})
+
+const perSkin = <T>(f: (skin: Skin) => T) => Object.fromEntries(SKINS.map((skin) => [skin, f(skin)])) as Record<Skin, T>
+
+const heightOf = (parts: Part[]) => parts.reduce((top, { mesh }) => {
+  for (let i = 2; i < mesh.positions.length; i += 3) top = Math.max(top, mesh.positions[i])
+  return top
+}, 0)
+
+export type Sources = { features: FeatureSource; heights: HeightSource; cover: CoverSource; details?: DetailSource; fonts: () => Promise<Font[]> }
+
+type Outlines = {
+  skins: Record<Skin, Ring[]>
+  buildings: (Omit<BuildingBand, 'area'> & { area: Ring[] })[]
+  bridges: Ring[]
+  detailed: Ring[]
+}
+/** What to build, without anything of WebAssembly in it, so that another worker can build it. */
+export type Plan = {
+  result: Omit<Result, 'parts' | 'height'>
+  ground: Surface
+  areas: Outlines
+  letters: Ring[]
+  /** Shapes of the detailed buildings. */
+  buildings: Mesh[]
+  /** Some buildings may have parts that nothing holds up. */
+  floating: boolean
+}
+/** City blocks that still have to be built. */
+export type Blocks = { plan: BlockPlan; jobs: BlockJob[] }
+
+/**
+ * Builds a model in one go. Phones take the three steps one by one: `planModel`, `buildGround` and `addBlocks`, each in
+ * a worker of its own, because only the end of a worker gives all of its memory back.
+ */
+export async function buildModel(wasm: ManifoldToplevel, sources: Sources, settings: Settings, signal?: AbortSignal, blocks?: BuildBlocks): Promise<Result> {
+  return solidify(wasm, await planModel(wasm, sources, settings, signal), settings, blocks)
+}
+
+export async function buildGround(wasm: ManifoldToplevel, plan: Plan, settings: Settings): Promise<{ result: Result; blocks: Blocks | null }> {
+  let blocks: Blocks | null = null
+  const result = await solidify(wasm, plan, settings, async (plan, jobs) => {
+    blocks = { plan, jobs }
+    return { pieces: Promise.resolve([]) }
+  })
+  return { result, blocks }
+}
+
+export async function addBlocks(wasm: ManifoldToplevel, result: Result, { plan, jobs }: Blocks, settings: Settings, build = inTurn(wasm)): Promise<Result> {
+  const start = performance.now()
+  const pieces = await (await build(plan, jobs)).pieces
+  const meshes = Object.fromEntries(result.parts.map(({ role, mesh }) => [role, mesh])) as Partial<Record<Role, Mesh>>
+  for (const role of HOUSES) meshes[role] = joinPieces(wasm, pieces, role, meshes[role])
+  const parts = [...partsOf(meshes, settings), ...result.parts.filter(({ role }) => role === 'label')]
+  return { ...result, parts, height: heightOf(parts), timings: { ...result.timings, blocks: Math.round(performance.now() - start) } }
+}
+
+/** Loads the map and divides the ground. */
+export async function planModel(wasm: ManifoldToplevel, sources: Sources, s: Settings, signal?: AbortSignal): Promise<Plan> {
   const timings: Record<string, number> = {}
   let mark = performance.now()
   const lap = (name: string) => {
@@ -118,7 +174,7 @@ export async function buildModel(
       mmPerMeter: k, exaggeration: s.exaggeration, base, smoothing: s.smoothing,
     })
     const raise = Math.max(0, s.inlays.road.raise)
-    const detailed = details && detailedBuildings(wasm, arena, details, grid, ground, {
+    const detailed = details && detailedBuildings(wasm, details, grid, ground, {
       mmPerMeter: k, buildingScale: s.buildingScale, embed: EMBED, raise, rotation: frame.rotation,
     })
     const areas = layoutAreas(wasm, arena, features, {
@@ -134,27 +190,48 @@ export async function buildModel(
       bridges: s.detail,
     })
     lap('layout')
-    const bridges = bridgeDecks(wasm, arena, areas.bridges, ground, { mmPerMeter: k * s.exaggeration, raise, embed: EMBED })
-    const label = s.label && lettering?.rings.length ? labelSolid(wasm, arena, lettering.rings, s.label.raise) : null
-    const solids = await buildSolids(wasm, arena, ground, areas, label, { buildings: detailed?.solids ?? [], bridges, floating: !!details?.parts.length }, {
+    return {
+      result: {
+        timings, coverFailed, detailFailed, detail: details?.name ?? null,
+        missing: lettering?.missing ?? '',
+        attribution: [...sources.features.attribution, ...sources.heights.attribution, ...(details?.attribution ?? []), ...(cover ? sources.cover.attribution : [])],
+      },
+      ground,
+      areas: {
+        skins: perSkin((skin) => areas.skins[skin].toPolygons()),
+        buildings: areas.buildings.map((band) => ({ ...band, area: band.area.toPolygons() })),
+        bridges: areas.bridges.toPolygons(),
+        detailed: areas.detailed.toPolygons(),
+      },
+      letters: lettering?.rings ?? [],
+      buildings: detailed?.shapes ?? [],
+      floating: !!details?.parts.length,
+    }
+  } finally {
+    arena.free()
+  }
+}
+
+async function solidify(wasm: ManifoldToplevel, { result, ground, areas, letters, buildings, floating }: Plan, s: Settings, blocks?: BuildBlocks): Promise<Result> {
+  const start = performance.now()
+  const arena = new Arena()
+  try {
+    const area = (rings: Ring[]) => arena.keep(new wasm.CrossSection(rings))
+    const bridges = bridgeDecks(wasm, arena, area(areas.bridges), ground, {
+      mmPerMeter: mmPerMeter(s.frame) * s.exaggeration, raise: Math.max(0, s.inlays.road.raise), embed: EMBED,
+    })
+    const label = s.label && letters.length ? labelSolid(wasm, arena, letters, s.label.raise) : null
+    const solids = await buildSolids(wasm, arena, ground, {
+      skins: perSkin((skin) => area(areas.skins[skin])),
+      buildings: areas.buildings.map((band) => ({ ...band, area: area(band.area) })),
+      bridges: area(areas.bridges),
+      detailed: area(areas.detailed),
+    }, label, { buildings, bridges, floating }, {
       inlays: s.inlays, embed: EMBED, tiled: s.colors.roof !== null, flat: s.colors.flat !== null,
     }, blocks)
-    const parts = ROLES.flatMap((role): Part[] => {
-      const mesh = solids[role]
-      if (!mesh?.indices.length) return []
-      return [{ role, name: NAMES[role], color: s.colors[role] ?? s.colors.terrain, mesh }]
-    })
+    const parts = partsOf(solids, s)
     if (s.label && label && !label.solid.isEmpty()) parts.push({ role: 'label', name: 'Label', color: s.label.color, mesh: toMesh(label.solid) })
-    lap('solids')
-    const height = parts.reduce((top, { mesh }) => {
-      for (let i = 2; i < mesh.positions.length; i += 3) top = Math.max(top, mesh.positions[i])
-      return top
-    }, 0)
-    return {
-      parts, height, timings, coverFailed, detailFailed, detail: details?.name ?? null,
-      missing: lettering?.missing ?? '',
-      attribution: [...sources.features.attribution, ...sources.heights.attribution, ...(details?.attribution ?? []), ...(cover ? sources.cover.attribution : [])],
-    }
+    return { ...result, parts, height: heightOf(parts), timings: { ...result.timings, solids: Math.round(performance.now() - start) } }
   } finally {
     arena.free()
   }

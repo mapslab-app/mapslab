@@ -1,53 +1,38 @@
-import type { Result, Settings } from '../core/pipeline'
+import type { Plan, Result, Settings } from '../core/pipeline'
 import type { Reply, Request } from '../core/pipeline.worker'
-import type { ModelInfo } from '../core/types'
+import { buffersIn } from '../core/transfer'
+import type { ModelInfo, Part } from '../core/types'
 
-const waiting = new Map<number, { resolve(r: Reply): void; reject(e: Error): void }>()
-let next = 0
-let worker: Worker | undefined = start()
-let built = false
+type Built = Extract<Reply, { result: Result }>
 
-/** Whether the worker still holds a model to export. */
-export const hasModel = () => built
+const start = () => new Worker(new URL('../core/pipeline.worker.ts', import.meta.url), { type: 'module' })
+/** The first build finds its worker ready. */
+let spare: Worker | undefined = start()
 
-function start(): Worker {
-  const started = new Worker(new URL('../core/pipeline.worker.ts', import.meta.url), { type: 'module' })
-  started.onmessage = ({ data }: MessageEvent<Reply>) => {
-    const call = waiting.get(data.id)
-    waiting.delete(data.id)
-    if ('error' in data) call?.reject(new Error(data.error))
-    else call?.resolve(data)
-  }
-  started.onerror = (event) => stop(event.message)
-  started.onmessageerror = () => stop()
-  return started
-}
-
-/** The next request starts a new worker. */
-function stop(reason?: string) {
-  worker?.terminate()
-  worker = undefined
-  built = false
-  for (const call of waiting.values()) call.reject(new Error(reason || 'The model builder stopped'))
-  waiting.clear()
-}
-
-type WithoutId<T> = T extends unknown ? Omit<T, 'id'> : never
-function ask(request: WithoutId<Request>): Promise<Reply> {
-  const id = next++
-  return new Promise((resolve, reject) => {
-    waiting.set(id, { resolve, reject })
-    worker ??= start()
-    worker.postMessage({ ...request, id })
-  })
+/**
+ * Every request gets a worker of its own, which ends with it. A build can fill more than a gigabyte, and only the
+ * end of its worker gives all of that back. Phones reload a page that holds on to so much.
+ */
+function ask<R extends Reply>(request: Request, transfer: Transferable[] = []): Promise<R> {
+  const worker = spare ?? start()
+  spare = undefined
+  return new Promise<R>((resolve, reject) => {
+    worker.onmessage = ({ data }: MessageEvent<Reply>) => ('error' in data ? reject(new Error(data.error)) : resolve(data as R))
+    worker.onerror = (event) => reject(new Error(event.message || 'The model builder stopped'))
+    worker.onmessageerror = () => reject(new Error('The model builder stopped'))
+    worker.postMessage(request, transfer)
+  }).finally(() => worker.terminate())
 }
 
 export async function build(settings: Settings): Promise<Result> {
-  const { result } = (await ask({ type: 'build', settings })) as { result: Result }
-  built = true
-  return result
+  if (!matchMedia('(pointer: coarse)').matches) return (await ask<Built>({ type: 'build', settings })).result
+  // Slower, but a phone has no memory for everything at once.
+  const { plan } = await ask<{ plan: Plan }>({ type: 'plan', settings })
+  const { result, blocks } = await ask<Built>({ type: 'ground', settings, plan }, buffersIn(plan))
+  if (!blocks) return result
+  return (await ask<Built>({ type: 'blocks', settings, result, blocks }, buffersIn([result, blocks]))).result
 }
 
-export async function export3mf(info: ModelInfo) {
-  return ((await ask({ type: 'export', info })) as { file: Uint8Array<ArrayBuffer> }).file
+export async function export3mf(parts: Part[], info: ModelInfo) {
+  return (await ask<{ file: Uint8Array<ArrayBuffer> }>({ type: 'export', parts, info })).file
 }

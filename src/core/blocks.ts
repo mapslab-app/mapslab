@@ -27,6 +27,9 @@ export type BlockJob = {
 }
 export type Pieces = Partial<Record<Role, Mesh>>
 
+/** What the detailed buildings may be split into. */
+export const HOUSES = ['building', 'roof', 'flat'] as const satisfies Role[]
+
 /** Hands out the jobs, and then gives their pieces in the same order. */
 export type BuildBlocks = (plan: BlockPlan, jobs: BlockJob[]) => Promise<{ pieces: Promise<Pieces[]> }>
 
@@ -40,7 +43,8 @@ export function buildBlock(wasm: ManifoldToplevel, plan: BlockPlan, job: BlockJo
   const { Manifold } = wasm
   const local = new Arena()
   const union = (solids: Manifold[]) => local.keep(Manifold.union(solids))
-  const solids = (meshes: Mesh[]) => meshes.map((mesh) => local.keep(solidOf(wasm, mesh)))
+  // Surveys hold a few shapes that no solid can be made of.
+  const solids = (meshes: Mesh[]) => meshes.map((mesh) => local.keep(solidOf(wasm, mesh))).filter((solid) => solid.status() === 'NoError')
   try {
     const area = local.keep(new wasm.CrossSection(job.area))
     const above = local.keep(union(solids(job.buildings)).intersect(local.keep(area.extrude(100_000))))
@@ -109,4 +113,32 @@ export function toMesh(solid: Manifold): Mesh {
   const { numProp, vertProperties, triVerts } = solid.getMesh()
   if (numProp !== 3) throw new Error(`Expected bare positions, got ${numProp} properties per vertex`)
   return { positions: vertProperties, indices: triVerts }
+}
+
+/** One mesh from several that do not touch. */
+export function sideBySide(meshes: Mesh[]): Mesh {
+  const positions = new Float32Array(meshes.reduce((sum, m) => sum + m.positions.length, 0))
+  const indices = new Uint32Array(meshes.reduce((sum, m) => sum + m.indices.length, 0))
+  let [point, corner] = [0, 0]
+  for (const mesh of meshes) {
+    positions.set(mesh.positions, point)
+    indices.set(mesh.indices.map((i) => i + point / 3), corner)
+    point += mesh.positions.length
+    corner += mesh.indices.length
+  }
+  return { positions, indices }
+}
+
+/** All pieces of one color in one mesh. `more` are buildings that may touch them. */
+export function joinPieces(wasm: ManifoldToplevel, pieces: Pieces[], role: Role, more?: Mesh): Mesh | undefined {
+  const apart = pieces.flatMap((piece) => piece[role] ?? [])
+  if (!apart.length) return more
+  const placed = sideBySide(apart)
+  if (!more) return placed
+  const local = new Arena()
+  try {
+    return toMesh(local.keep(local.keep(solidOf(wasm, placed)).add(local.keep(solidOf(wasm, more)))))
+  } finally {
+    local.free()
+  }
 }

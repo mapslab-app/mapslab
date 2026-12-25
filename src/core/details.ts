@@ -2,10 +2,12 @@ import type { CrossSection, Manifold, ManifoldToplevel } from 'manifold-3d'
 import type { BuildingMesh, BuildingPart, Details } from '../sources/details'
 import type { HeightGrid, Ring } from '../sources/source'
 import { FEATURE, footing, STAND_OUT } from './fine'
-import { touches, type Arena } from './layers'
+import { toMesh } from './blocks'
+import { Arena, touches } from './layers'
 import { fit, ringArea } from './roofs'
 import { roofSolid, slopedRoof, usualRise } from './shapes'
 import { heightAt, type Surface } from './terrain'
+import type { Mesh } from './types'
 
 /** Roof patches smaller than this, such as chimneys, only cost time. In mm². */
 const SPECK = 0.1
@@ -23,17 +25,18 @@ export type DetailOptions = {
   rotation: number
 }
 export type DetailedBuildings = {
-  solids: Manifold[]
+  /** Closed, one per roof patch or part. Plain meshes, because a city of solids would fill the memory of a phone. */
+  shapes: Mesh[]
   /** The ground they take, before anything too thin is dropped. */
   rings: Ring[]
 }
 
 /** Turns surveyed or described buildings into closed solids that stand on the printed ground. */
 export function detailedBuildings(
-  wasm: ManifoldToplevel, arena: Arena, source: Details, grid: HeightGrid, ground: Surface, o: DetailOptions,
+  wasm: ManifoldToplevel, source: Details, grid: HeightGrid, ground: Surface, o: DetailOptions,
 ): DetailedBuildings {
   const meters: Surface = { ...ground, z: grid.meters }
-  const solids: Manifold[] = []
+  const shapes: Mesh[] = []
   const rings: Ring[] = []
   const perMeter = o.mmPerMeter * o.buildingScale
   const offset = source.datum === 'ellipsoid' ? seaLevel(source.meshes, meters) : 0
@@ -44,14 +47,19 @@ export function detailedBuildings(
     const height = (z: number) => Math.max(stand.printed + (z - offset - stand.meters) * perMeter, stand.least)
     for (const patch of roofPatches({ ...mesh, points })) {
       if (patch.area < SPECK || !patch.outline.some((ring) => touches(ring, ground.size))) continue
-      const solid = arena.keep(new wasm.Manifold(columnMesh(wasm, points, patch.triangles, height, stand.floor)))
-      if (solid.status() !== 'NoError' || solid.isEmpty()) continue
-      solids.push(solid)
+      shapes.push(columnMesh(points, patch.triangles, height, stand.floor))
       rings.push(...patch.outline)
     }
   }
-  for (const part of source.parts) described(part)
-  return { solids, rings }
+  for (const part of source.parts) {
+    const arena = new Arena()
+    try {
+      for (const solid of described(part, arena)) shapes.push(toMesh(solid))
+    } finally {
+      arena.free()
+    }
+  }
+  return { shapes, rings }
 
   /** Where a building meets the ground. */
   function standing(points: ArrayLike<number>, stride: number) {
@@ -65,9 +73,10 @@ export function detailedBuildings(
     return { printed: low, meters: meter, least: high + o.raise + STAND_OUT, floor: footing(low - o.embed) }
   }
 
-  function described({ rings: own, bottom, top, roof }: BuildingPart) {
+  function described({ rings: own, bottom, top, roof }: BuildingPart, arena: Arena): Manifold[] {
     const area: CrossSection = arena.keep(new wasm.CrossSection(own.filter((r) => r.length > 2)))
-    if (area.isEmpty()) return
+    if (area.isEmpty()) return []
+    rings.push(...own)
     const stand = standing(own.flat(2), 2)
     const floor = bottom > 0 ? stand.printed + bottom * perMeter : stand.floor
     const total = Math.max(stand.printed + top * perMeter, floor + STAND_OUT, bottom > 0 ? 0 : stand.least)
@@ -77,18 +86,15 @@ export function detailedBuildings(
     const column = (z: number) => arena.keep(arena.keep(area.extrude(z - floor)).translate(0, 0, floor))
     const falls = roof?.direction === undefined ? undefined : ((90 - roof.direction + o.rotation) * Math.PI) / 180
     if (roof?.shape === 'skillion' && rise > STAND_OUT / 4) {
-      solids.push(slopedRoof(arena, area, outer, floor, total - rise, rise, falls))
-      rings.push(...own)
-      return
+      return [slopedRoof(arena, area, outer, floor, total - rise, rise, falls)]
     }
     const shaped = roof && own.length === 1 && rise > STAND_OUT / 4
       && roofSolid(wasm, arena, outer, roof.shape, floor, total - rise, rise, FEATURE, { across: roof.across })
     if (shaped) {
       const trimmed = arena.keep(shaped.intersect(column(total + 1)))
-      if (trimmed.isEmpty()) solids.push(column(total))
-      else solids.push(trimmed)
-    } else solids.push(column(total))
-    rings.push(...own)
+      if (!trimmed.isEmpty()) return [trimmed]
+    }
+    return [column(total)]
   }
 }
 
@@ -181,7 +187,7 @@ function overlap(s: number[], t: number[]): boolean {
 }
 
 /** A roof patch pulled down to `floor`. */
-function columnMesh(wasm: ManifoldToplevel, points: Float64Array, triangles: number[], height: (z: number) => number, floor: number) {
+function columnMesh(points: Float64Array, triangles: number[], height: (z: number) => number, floor: number): Mesh {
   const numbers = new Map<number, number>()
   const top: number[] = []
   const local = triangles.map((i) => {
@@ -206,5 +212,5 @@ function columnMesh(wasm: ManifoldToplevel, points: Float64Array, triangles: num
       if (!directed.has(q * n + p)) indices.push(p, n + p, n + q, p, n + q, q)
     }
   }
-  return new wasm.Mesh({ numProp: 3, vertProperties: positions, triVerts: Uint32Array.from(indices) })
+  return { positions, indices: Uint32Array.from(indices) }
 }

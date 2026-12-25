@@ -11,18 +11,23 @@ import { mapterhorn } from '../sources/mapterhorn'
 import { openFreeMap } from '../sources/openfreemap'
 import { worldCover } from '../sources/worldcover'
 import { write3mf } from './3mf'
-import { inTurn } from './blocks'
+import { inTurn, type BuildBlocks } from './blocks'
 import { crewSize, hireCrew } from './crew'
 import { loadManifold } from './manifold'
 import { once } from './once'
-import { buildModel, type Result, type Settings } from './pipeline'
+import { addBlocks, buildGround, buildModel, planModel, type Blocks, type Plan, type Result, type Settings } from './pipeline'
 import { DETAIL_RANGE } from './range'
-import type { ModelInfo } from './types'
+import { buffersIn } from './transfer'
+import type { ModelInfo, Part } from './types'
 
 export type Request =
-  | { id: number; type: 'build'; settings: Settings }
-  | { id: number; type: 'export'; info: ModelInfo }
-export type Reply = { id: number } & ({ result: Result } | { file: Uint8Array<ArrayBuffer> } | { error: string })
+  | { type: 'build'; settings: Settings }
+  /** The same in three steps, each in a worker of its own. */
+  | { type: 'plan'; settings: Settings }
+  | { type: 'ground'; settings: Settings; plan: Plan }
+  | { type: 'blocks'; settings: Settings; result: Result; blocks: Blocks }
+  | { type: 'export'; parts: Part[]; info: ModelInfo }
+export type Reply = { plan: Plan } | { result: Result; blocks?: Blocks | null } | { file: Uint8Array<ArrayBuffer> } | { error: string }
 
 const fonts = once(() => Promise.all([latin, latinExt, cyrillic, greek, vietnamese].map(async (url) => {
   const response = await fetch(url)
@@ -32,37 +37,42 @@ const fonts = once(() => Promise.all([latin, latinExt, cyrillic, greek, vietname
 // Built workers live in assets/, one level below the page.
 const landcover = new URL(import.meta.env.DEV ? '/landcover/' : '../landcover/', self.location.href).href
 const sources = { features: openFreeMap(), heights: mapterhorn(), cover: worldCover(landcover), details: details(once(() => draco3d({ locateFile: () => dracoUrl }))), fonts }
-const loadWasm = () => once(loadManifold)
-let wasm = loadWasm()
-// A head start. If it fails, the first build tries again and reports the problem.
+const wasm = once(loadManifold)
+// A head start. If it fails, the build tries again and reports the problem.
 wasm().catch(() => {})
-let model: Result | undefined
-let loading: AbortController | undefined
 
 self.onmessage = async ({ data }: MessageEvent<Request>) => {
-  let signal: AbortSignal | undefined
   try {
-    if (data.type === 'build') {
-      loading?.abort()
-      signal = (loading = new AbortController()).signal
-      const { detail, colors, frame } = data.settings
-      const detailed = detail && colors.building !== null && frame.groundWidth <= DETAIL_RANGE
-      // Hired early, so that they are ready when the map has arrived.
-      const crew = detailed ? hireCrew(crewSize(navigator), async () => inTurn(await wasm()), signal) : undefined
-      try {
-        model = await buildModel(await wasm(), sources, data.settings, signal, crew?.build)
-      } finally {
-        crew?.dismiss()
-      }
-      postMessage({ id: data.id, result: model } satisfies Reply)
-    } else {
-      if (!model) throw new Error('Build a model first')
-      const file = write3mf(await wasm(), model.parts, data.info)
-      postMessage({ id: data.id, file } satisfies Reply, { transfer: [file.buffer] })
-    }
+    const reply = await answer(data)
+    postMessage(reply, { transfer: buffersIn(reply) })
   } catch (error) {
-    // A module that ran out of memory stays broken, so the next request gets a fresh one.
-    if (!signal?.aborted) wasm = loadWasm()
-    postMessage({ id: data.id, error: error instanceof Error ? error.message : String(error) } satisfies Reply)
+    postMessage({ error: error instanceof Error ? error.message : String(error) } satisfies Reply)
+  }
+}
+
+async function answer(data: Request): Promise<Reply> {
+  switch (data.type) {
+    case 'build': return { result: await build(data.settings) }
+    case 'plan': return { plan: await planModel(await wasm(), sources, data.settings) }
+    case 'ground': return buildGround(await wasm(), data.plan, data.settings)
+    case 'blocks': return { result: await withCrew(async (build) => addBlocks(await wasm(), data.result, data.blocks, data.settings, build)) }
+    case 'export': return { file: write3mf(await wasm(), data.parts, data.info) }
+  }
+}
+
+async function build(settings: Settings): Promise<Result> {
+  const { detail, colors, frame } = settings
+  const detailed = detail && colors.building !== null && frame.groundWidth <= DETAIL_RANGE
+  const model = async (blocks?: BuildBlocks) => buildModel(await wasm(), sources, settings, undefined, blocks)
+  // Hired early, so that they are ready when the map has arrived.
+  return detailed ? withCrew(model) : model()
+}
+
+async function withCrew<T>(work: (blocks: BuildBlocks) => Promise<T>): Promise<T> {
+  const crew = hireCrew(crewSize(navigator), async () => inTurn(await wasm()))
+  try {
+    return await work(crew.build)
+  } finally {
+    crew.dismiss()
   }
 }

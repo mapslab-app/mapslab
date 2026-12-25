@@ -10,7 +10,7 @@
   import { createNominatim } from './nominatim'
   import { fileInfo } from './saved'
   import { app, currentSettings, openLink, plan, saveToUrl } from './state.svelte'
-  import { build, export3mf, hasModel } from './worker'
+  import { build, export3mf } from './worker'
 
   const geocoder = createNominatim(
     import.meta.env.VITE_NOMINATIM_URL ? { base: import.meta.env.VITE_NOMINATIM_URL } : { backup: 'https://photon.komoot.io' },
@@ -119,18 +119,13 @@
     message = ''
     try {
       const info = fileInfo(app, plan.placeName)
-      const file = await export3mf({ ...info, attribution: model.result.attribution })
+      const file = await export3mf(model.result.parts, { ...info, attribution: model.result.attribution })
       const link = document.createElement('a')
       link.href = URL.createObjectURL(new Blob([file], { type: 'model/3mf' }))
       link.download = `${info.title.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '') || 'mapslab'}-${model.size.join('x')}mm.3mf`
       link.click()
       setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
     } catch (error) {
-      // If the builder lost the model, offer to build it again.
-      if (!hasModel()) {
-        model = undefined
-        view = 'map'
-      }
       message = `Export failed: ${(error as Error).message}`
     } finally {
       busy = ''

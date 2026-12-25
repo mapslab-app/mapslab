@@ -74,10 +74,13 @@ function fromEarth(x: number, y: number, z: number): [number, number, number] {
 /** Far more than any map needs. It ends the search if a survey ever refers back to itself. */
 const MOST_FILES = 5000
 
-/** Loads every building of a 3D Tiles set that lies in tiles touching the frame. */
-export async function loadTiles3d(
-  url: string, frame: Frame, get: GetBytes, draco: () => Promise<DecoderModule>, signal?: AbortSignal,
-): Promise<GeoMesh[]> {
+/**
+ * Loads every building of a 3D Tiles set that lies in tiles touching the frame. `convert` gets one building at a time,
+ * because the raw survey of a whole city would fill the memory of a phone.
+ */
+export async function loadTiles3d<T>(
+  url: string, frame: Frame, get: GetBytes, draco: () => Promise<DecoderModule>, convert: (mesh: GeoMesh) => T[], signal?: AbortSignal,
+): Promise<T[]> {
   const rad = Math.PI / 180
   const ring = corners(frame).map(([lon, lat]) => [lon * rad, lat * rad])
   const [west, east] = [Math.min(...ring.map((p) => p[0])), Math.max(...ring.map((p) => p[0]))]
@@ -134,10 +137,10 @@ export async function loadTiles3d(
 
   await openSet(url, IDENTITY)
   if (found.length > MOST_FILES) throw new Error('The building survey has too many parts')
-  const meshes = new Map<string, GeoMesh[]>()
+  const meshes = new Map<string, T[]>()
   await inParallel(found, PARALLEL, async (tile) => {
     const bytes = await get(tile.url, signal)
-    if (bytes) meshes.set(tile.url, await readModel(bytes, tile.matrix, draco))
+    if (bytes) meshes.set(tile.url, (await readModel(bytes, tile.matrix, draco)).flatMap(convert))
   })
   return found.flatMap((tile) => meshes.get(tile.url) ?? [])
 }
@@ -200,19 +203,21 @@ async function readModel(file: Uint8Array, matrix: Matrix, draco: () => Promise<
 
   const meshes: GeoMesh[] = []
   const place = (positions: Float64Array | Float32Array, ids: ArrayLike<number> | null, indices: ArrayLike<number>, m: Matrix) => {
-    const points = new Float64Array(positions.length)
-    for (let i = 0; i < positions.length; i += 3) {
-      const [x, y, z] = [positions[i], positions[i + 1], positions[i + 2]]
+    const { first, corner } = weld(positions)
+    const points = new Float64Array(first.length * 3)
+    for (let i = 0; i < first.length; i++) {
+      const at = first[i] * 3
+      const [x, y, z] = [positions[at], positions[at + 1], positions[at + 2]]
       points.set(fromEarth(
         m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14],
-      ), i)
+      ), i * 3)
     }
     const groups = new Map<number, number[]>()
     for (let i = 0; i < indices.length; i += 3) {
       const id = ids ? ids[indices[i]] : 0
       let group = groups.get(id)
       if (!group) groups.set(id, (group = []))
-      group.push(indices[i], indices[i + 1], indices[i + 2])
+      group.push(corner[indices[i]], corner[indices[i + 1]], corner[indices[i + 2]])
     }
     for (const group of groups.values()) meshes.push(compact(points, group))
   }
@@ -274,6 +279,39 @@ function readDraco(module: DecoderModule, bytes: Uint8Array, position: number, i
 }
 
 /** Keeps only the points in use. */
+/**
+ * Finds the points that are exactly the same. Surveys repeat each corner for every triangle, which takes several times
+ * the memory. `first` is one point for each place, `corner` tells the place of every point.
+ */
+export function weld(positions: Float64Array | Float32Array): { first: Uint32Array; corner: Uint32Array } {
+  const count = positions.length / 3
+  const corner = new Uint32Array(count)
+  const first = new Uint32Array(count)
+  const slots = new Int32Array(2 ** Math.ceil(Math.log2(count * 2 + 1))).fill(-1)
+  const bits = new Uint32Array(new Float32Array(1).buffer)
+  const number = new Float32Array(bits.buffer)
+  let places = 0
+  for (let i = 0; i < count; i++) {
+    let hash = 0
+    for (let k = 0; k < 3; k++) {
+      number[0] = positions[i * 3 + k]
+      hash = Math.imul(hash ^ bits[0], 0x9e3779b1)
+      hash ^= hash >>> 15
+    }
+    let slot = hash & (slots.length - 1)
+    for (; slots[slot] >= 0; slot = (slot + 1) & (slots.length - 1)) {
+      const other = first[slots[slot]] * 3
+      if (positions[other] === positions[i * 3] && positions[other + 1] === positions[i * 3 + 1] && positions[other + 2] === positions[i * 3 + 2]) break
+    }
+    if (slots[slot] < 0) {
+      slots[slot] = places
+      first[places++] = i
+    }
+    corner[i] = slots[slot]
+  }
+  return { first: first.slice(0, places), corner }
+}
+
 function compact(points: Float64Array, indices: number[]): GeoMesh {
   const renumbered = new Map<number, number>()
   const kept: number[] = []

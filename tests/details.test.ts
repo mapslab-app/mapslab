@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import draco3d from 'draco3dgltf'
 import type { Manifold, ManifoldToplevel } from 'manifold-3d'
+import { solidOf } from '../src/core/blocks'
+import { weld } from '../src/sources/tiles3d'
 import { bridgeDecks } from '../src/core/bridges'
 import { detailedBuildings, roofPatches } from '../src/core/details'
 import { Arena } from '../src/core/layers'
@@ -17,11 +19,11 @@ beforeAll(async () => void (wasm = await manifold()))
 afterAll(() => arena.free())
 
 const flat = (z: number): Surface => ({ cols: 51, rows: 51, size: [50, 50], z: new Float32Array(51 * 51).fill(z) })
-const build = (source: Partial<Details>) => detailedBuildings(
-  wasm, arena, { name: '', attribution: [], meshes: [], parts: [], datum: 'sea', ...source },
+const build = (source: Partial<Details>) => ({ solids: detailedBuildings(
+  wasm, { name: '', attribution: [], meshes: [], parts: [], datum: 'sea', ...source },
   { cols: 51, rows: 51, meters: flat(400).z }, flat(3),
   { mmPerMeter: 0.5, buildingScale: 1, embed: 0.6, raise: 0.2, rotation: 0 },
-)
+).shapes.map((shape) => arena.keep(solidOf(wasm, shape))) })
 
 /** A gabled house without a floor or walls, as surveys deliver it: only two roof planes, with copies of every corner. */
 const roof = (base: number): BuildingMesh => ({
@@ -136,3 +138,10 @@ it('does not follow a survey to another site', async () => {
 })
 
 checkPlace('zurich', 15, ['water', 'road', 'building'], 450, { detail: true }, details(once(() => draco3d.createDecoderModule({})), cached))
+
+it('joins only the corners that are exactly the same', () => {
+  const { first, corner } = weld(Float64Array.from([1, 2, 3, 4, 5, 6, 1, 2, 3, 1, 2, 3.0000000001, 4, 5, 6]))
+  expect([...first]).toEqual([0, 1, 3])
+  expect([...corner]).toEqual([0, 1, 0, 2, 1])
+  expect(weld(new Float32Array())).toEqual({ first: new Uint32Array(), corner: new Uint32Array() })
+})
